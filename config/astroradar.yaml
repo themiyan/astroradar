@@ -24,6 +24,13 @@ llm:
       reasoning_effort: low
       max_output_tokens: 6000
       batch_size: 10
+    # Questions about one paper, asked in the app. The whole paper is sent, so
+    # this is where most of the spend goes. Any model string works here too.
+    ask:
+      model: anthropic/claude-sonnet-5-5
+      reasoning_effort: medium
+      # Covers the model's reasoning as well as the answer it writes.
+      max_output_tokens: 6000
   # Prompt caching: the instructions and profile that open every screening
   # call are stored by the provider for a few minutes and billed at a fraction
   # of the normal input price when reused. Applied where the provider needs to
@@ -47,6 +54,12 @@ screening:
 
 digest:
   output_dir: digests
+
+app:
+  # `astroradar serve` listens on this port, on this computer only.
+  port: 8765
+  # Longest paper text sent with a question, in characters.
+  max_paper_chars: 300000
 
 secrets:
   # macOS only. When an environment variable is not set, AstroRadar looks for a

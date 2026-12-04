@@ -96,6 +96,24 @@ class Screening(Base):
     created_at: Mapped[dt.datetime] = mapped_column(DateTime, default=utcnow)
 
 
+class PaperText(Base):
+    """The readable text of one version of a paper, with its figures.
+
+    ``source`` says what was actually obtained: ``html`` for the full text, or
+    ``abstract`` when no full text could be fetched.
+    """
+
+    __tablename__ = "paper_texts"
+
+    arxiv_id: Mapped[str] = mapped_column(ForeignKey("papers.arxiv_id"), primary_key=True)
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    source: Mapped[str] = mapped_column(String(16))
+    text: Mapped[str] = mapped_column(Text)
+    figures: Mapped[list[dict]] = mapped_column(JSON, default=list)
+    truncated: Mapped[bool] = mapped_column(Boolean, default=False)
+    fetched_at: Mapped[dt.datetime] = mapped_column(DateTime, default=utcnow)
+
+
 class Feedback(Base):
     """An explicit signal from the reader. Used later to train the ranker."""
 

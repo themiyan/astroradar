@@ -68,6 +68,13 @@ class DigestConfig(BaseModel):
     output_dir: str = "digests"
 
 
+class AppConfig(BaseModel):
+    port: int = 8765
+    # Longest paper text sent to a model, in characters. Longer papers are cut
+    # at this point and the reader is told.
+    max_paper_chars: int = 300_000
+
+
 class SecretsConfig(BaseModel):
     keychain: dict[str, str] = Field(default_factory=dict)
 
@@ -78,6 +85,7 @@ class Config(BaseModel):
     llm: LLMConfig = Field(default_factory=LLMConfig)
     screening: ScreeningConfig = Field(default_factory=ScreeningConfig)
     digest: DigestConfig = Field(default_factory=DigestConfig)
+    app: AppConfig = Field(default_factory=AppConfig)
     secrets: SecretsConfig = Field(default_factory=SecretsConfig)
 
     @property

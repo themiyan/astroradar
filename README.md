@@ -9,9 +9,9 @@ It is built to be forked: bring your own model provider, your own research
 profile and your own arXiv categories. Nothing in the code is specific to
 astronomy except the defaults.
 
-> **Status: early.** Ingestion, abstract screening and the daily digest work.
-> Zotero-based ranking, full-text reading, the interactive app and the
-> literature grounding are planned in [docs/PLAN.md](docs/PLAN.md).
+> **Status: early.** Ingestion, abstract screening, the daily digest and a
+> first version of the app work. Zotero-based ranking, claim extraction and
+> the literature grounding are planned in [docs/PLAN.md](docs/PLAN.md).
 
 ## What it does today
 
@@ -25,6 +25,9 @@ astronomy except the defaults.
    `skim`, whatever the model says.
 4. **Writes a digest** as Markdown and JSON, and in GitHub Actions posts it as
    an issue in your repository, which also emails it to you.
+5. **Opens as an app** on your own computer: a radar of the day, a keyboard
+   triage deck, and a workspace per paper with its figures and questions
+   answered from the full text.
 
 If no model key is set, or the budget is reached, it still collects every
 paper and lists them unscreened. It never spends past the caps in the config.
@@ -94,6 +97,32 @@ astroradar secrets-push
 It reads each key from the environment or the Keychain, skips any it cannot
 find, and never stores an empty value.
 
+## The app
+
+```bash
+pip install -e ".[app]"
+astroradar run      # make sure today's papers are stored and screened
+astroradar serve    # opens http://127.0.0.1:8765
+```
+
+- **Radar.** Each paper is a mark. The ring is its tier (must-read at the
+  centre, then skim, then everything else) and the sector is its arXiv
+  category. Discovery papers are the white diamonds on the outside.
+- **Triage.** One paper at a time: `S` save, `L` later, `K` known, `X` not for
+  me, `U` undo. Every choice is stored; it will train the ranking.
+- **List.** The whole day, searchable.
+- **Paper workspace.** The figures and captions from arXiv's HTML version, and
+  a question box. Questions are answered by the `ask` model in
+  `config/astroradar.yaml` from the full text, and count against the same
+  budget. The paper is the cached part of the prompt, so follow-up questions
+  cost a fraction of the first. When arXiv has no HTML version the app says
+  "Abstract only" and answers from the abstract.
+
+The app listens on your computer only and reads the database configured there.
+The GitHub Actions run keeps its own copy of the database, so the app shows
+what `astroradar run` stored on this machine, unless both point at the same
+hosted database through `DATABASE_URL`.
+
 ## Zotero
 
 ```bash
@@ -124,6 +153,7 @@ Release assets are as visible as the repository. In a public repository, use
 ```
 config/            settings, research profile and watchlist (no secrets)
 src/astroradar/    ingest/  llm/  screen.py  digest.py  db.py  cli.py
+                   fulltext.py  ask.py  app/ (local server and page)
 scripts/           state.sh (database persistence in Actions)
 tests/             fixture-based tests, no network or keys needed
 docs/PLAN.md       where this is going

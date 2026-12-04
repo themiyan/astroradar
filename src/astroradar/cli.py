@@ -402,5 +402,39 @@ def secrets_push(
         raise typer.Exit(1)
 
 
+@app.command()
+def serve(
+    config_path: str | None = ConfigOption,
+    port: int | None = typer.Option(None, "--port", help="Port to listen on."),
+    no_open: bool = typer.Option(False, "--no-open", help="Do not open the browser."),
+) -> None:
+    """Open the app: radar, triage, and questions about each paper.
+
+    It runs on this computer only and reads the same database as the pipeline.
+    """
+    try:
+        import uvicorn
+
+        from astroradar.app.server import create_app
+    except ImportError as exc:
+        typer.echo('The app needs two extra packages. Run: pip install -e ".[app]"', err=True)
+        raise typer.Exit(1) from exc
+
+    config, factory = _setup(config_path)
+    with session_scope(factory) as session:
+        if latest_announce_date(session) is None:
+            typer.echo("Nothing is stored yet. Run `astroradar run` first.")
+            raise typer.Exit(1)
+    chosen = port or config.app.port
+    url = f"http://127.0.0.1:{chosen}"
+    typer.echo(f"AstroRadar is at {url}  (Ctrl-C to stop)")
+    if not no_open:
+        import threading
+        import webbrowser
+
+        threading.Timer(0.8, webbrowser.open, args=(url,)).start()
+    uvicorn.run(create_app(config, factory), host="127.0.0.1", port=chosen, log_level="warning")
+
+
 if __name__ == "__main__":
     app()

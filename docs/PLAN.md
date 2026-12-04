@@ -43,6 +43,7 @@ arXiv RSS ──► ingest ──► database ──► screen ──► digest 
 | Verification | Source quote + evidence type + second-model check on numbers | String matching alone cannot catch misreadings |
 | Structured data | Generic claim records for deeply read papers only | Provenance now, specialised catalogues later |
 | Persistence in Actions | SQLite on a release asset | No extra account needed to start |
+| App | Local FastAPI server, plain JavaScript page | Keyboard triage and animation without a build step; nothing to host |
 
 ## Build order
 
@@ -58,8 +59,13 @@ arXiv RSS ──► ingest ──► database ──► screen ──► digest 
     neighbours and ask what is new.
   - Backtest against Zotero, using only items added before each date.
   - Recovery for fully missed days through the arXiv API.
-- [ ] **4. App.** Radar home, triage deck, paper workspace with figures,
-      claim chips and chat. Feedback (up, down, save, known) from day one.
+- [ ] **4. App.**
+  - [x] Local app (`astroradar serve`): radar, triage deck, list, paper
+        workspace with figures and questions on the full text. Feedback
+        (save, later, known, not for me) is stored from day one.
+  - Distance on the radar from similarity to the library (needs step 3).
+  - Claim chips and threads to cited library papers (need step 5).
+  - Stored conversations, and one database shared with the Actions run.
 - [ ] **5. Depth.** Full-text reads of top papers, claim records with quotes
       and evidence type, verification levels 1–3, ADS grounding and
       "compare with previous results".
@@ -80,9 +86,11 @@ arXiv RSS ──► ingest ──► database ──► screen ──► digest 
 - **Threads.** Lines from a new paper to the library papers it cites or
   contradicts.
 
-Stack to be confirmed with a clickable mock: the current lean is a small
-custom front end over an API, because Streamlit re-runs the script on every
-interaction, which fights keyboard triage and animation.
+Built so far: a small custom front end over a local API. Streamlit was set
+aside because it re-runs the script on every interaction, which fights
+keyboard triage and animation. In this first version the ring a paper sits on
+is its screening tier, not yet a measured distance from the reader's
+interests, and the sector is its primary arXiv category.
 
 ## Known limits of what is built
 
@@ -101,10 +109,25 @@ interaction, which fights keyboard triage and animation.
   for full-text reads and paper chat, where the paper itself is the reused part.
 - Schema changes so far are additive and applied by `ensure_columns` when the
   database opens (`llm_calls.cache_read_tokens`, `llm_calls.cache_write_tokens`).
-  Anything that is not a new nullable or defaulted column needs real migrations.
+  The app added one new table, `paper_texts`, which is created when the
+  database opens. Anything that is not a new table or a new nullable or
+  defaulted column needs real migrations.
+- Full text comes from arXiv's HTML version only. A paper without one is
+  answered from its abstract, and labelled so. The TeX and PDF fallbacks are
+  not built.
+- Questions are answered from the text and the figure captions. The model does
+  not see the images.
+- Figures are loaded by the browser straight from arXiv; they are not stored.
+- Conversations live in the open page only. Nothing but the cost of each
+  answer is stored.
+- The app reads the local database. A laptop that was off misses days, because
+  the RSS feed carries only the latest announcement; the Actions run keeps its
+  own copy. Sharing one hosted database, or recovering missed days through the
+  arXiv API, closes this.
 
 ## Open questions
 
 - Which Zotero collections represent current research interests?
-- Hosted Postgres or the release asset once the app needs to write feedback?
-- Where the app is hosted, and whether it must work on a phone from day one.
+- The app now writes feedback, so the laptop and the Actions run need one
+  database: hosted Postgres through `DATABASE_URL`, or keep them separate?
+- Whether the app should also be hosted, and work on a phone.

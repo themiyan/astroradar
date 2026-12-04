@@ -62,6 +62,10 @@ profile and arXiv categories.
   later the paper text) at the start and byte-identical, so it can be cached.
 - Be polite to arXiv: one request every three seconds at most, a descriptive
   User-Agent, and backoff on 429 or 5xx.
+- The app serves localhost only. Requests that change state or spend money
+  need the `X-AstroRadar` header. In the page, anything that came from a paper
+  or a model is inserted as text, never as HTML, and images are shown only
+  from arxiv.org. No build step, no CDN, no third-party requests.
 - Work on a branch and open a pull request. Do not push to `main`.
 
 ## Layout
@@ -74,11 +78,15 @@ src/astroradar/
   llm/provider.py          LLMClient: routing, budget, cost, validated JSON
   screen.py                abstract screening + watchlist floor
   digest.py                digest assembly from stored records (no model calls)
+  fulltext.py              arXiv HTML to text and figure list, stored per version
+  ask.py                   questions about one paper, answered from its text
+  app/server.py            local JSON API and static page (`astroradar serve`)
+  app/static/              the page: plain JavaScript and CSS
   db.py                    schema and sessions
   integrations/zotero.py   read-only Zotero client and library survey
   keys.py                  secret resolution: environment, then macOS Keychain
   cli.py                   `astroradar init|ingest|screen|digest|run|status|
-                           zotero-survey|secrets-push`
+                           serve|zotero-survey|secrets-push`
 scripts/state.sh           database persistence between Actions runs
 scripts/publish_digest.sh  digest as a GitHub issue and run summary
 ```

@@ -232,3 +232,14 @@ def test_connection_failure_gives_the_reason_without_the_key():
     assert "nodename nor servname" in message
     assert "test-key" not in message and "<hidden>" in message
     assert len(slept) == 3  # no wait after the last attempt
+
+
+def test_progress_is_reported(monkeypatch):
+    client, _ = make_client(FakeZotero(), monkeypatch)
+    messages: list[str] = []
+
+    client.survey(progress=messages.append)
+
+    assert messages[0] == "  collections: 3"
+    assert messages[-1] == "  items: 5 of 5"
+    assert len(messages) == 4  # one line for collections, one per page of items

@@ -106,6 +106,12 @@ def _print_screen(stats: ScreenStats) -> None:
         f"Screen: {stats.candidates} candidates, {stats.screened} screened ({tiers}), "
         f"{stats.discovery} discovery, {stats.unscreened} unscreened, {stats.calls} model calls."
     )
+    if stats.cache_read_tokens:
+        share = 100 * stats.cache_read_tokens // max(1, stats.input_tokens)
+        typer.echo(
+            f"Prompt cache: {stats.cache_read_tokens:,} of {stats.input_tokens:,} "
+            f"input tokens reused ({share}%)."
+        )
     if stats.stopped:
         typer.echo(f"Screen stopped early: {stats.stopped}")
 
@@ -300,12 +306,19 @@ def status(config_path: str | None = ConfigOption) -> None:
             )
         )
         calls = session.scalar(select(func.count()).select_from(LLMCall)) or 0
+        tokens_in = session.scalar(select(func.coalesce(func.sum(LLMCall.input_tokens), 0))) or 0
+        cached = session.scalar(select(func.coalesce(func.sum(LLMCall.cache_read_tokens), 0))) or 0
     typer.echo(f"Papers: {papers}. Announcements: {announcements}. Screenings: {screenings}.")
     typer.echo(f"Latest announcement date: {latest or 'none'}.")
     typer.echo(
         f"Model calls: {calls}. Spend this month: ${float(spent or 0):.2f} "
         f"of ${config.llm.budget.monthly_usd:.2f}."
     )
+    if tokens_in:
+        typer.echo(
+            f"Input tokens: {tokens_in:,}, of which {cached:,} "
+            f"({100 * cached // tokens_in}%) were reused from the prompt cache."
+        )
 
 
 @app.command("zotero-survey")
@@ -326,8 +339,12 @@ def zotero_survey(
         raise typer.Exit(1)
     user_id = os.environ.get("ZOTERO_USER_ID", "").strip()
     client = ZoteroClient(key, user_id=int(user_id) if user_id.isdigit() else None)
+    typer.echo("Reading your Zotero library. Nothing is changed. This can take a minute...")
     try:
-        survey = client.survey(abstract_chars=0 if no_abstracts else 1000)
+        survey = client.survey(
+            abstract_chars=0 if no_abstracts else 1000,
+            progress=lambda message: typer.echo(message, err=True),
+        )
     except ZoteroError as exc:
         typer.echo(f"Zotero survey failed: {exc}", err=True)
         raise typer.Exit(1) from exc

@@ -25,6 +25,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from astroradar.config import Config, StageConfig
 from astroradar.db import LLMCall, session_scope, utcnow
+from astroradar.keys import provider_of
 
 log = logging.getLogger(__name__)
 
@@ -41,11 +42,18 @@ class LLMOutputError(RuntimeError):
     """The model did not return output matching the requested schema."""
 
 
+# Providers that cache a prompt prefix only when the request marks it. Others
+# (OpenAI, Gemini) cache on their own, and a marker would mean nothing to them.
+MARKED_CACHE_PROVIDERS = {"anthropic", "bedrock", "vertex_ai"}
+
+
 class LLMResult(BaseModel):
     text: str
     model: str
     input_tokens: int = 0
     output_tokens: int = 0
+    cache_read_tokens: int = 0
+    cache_write_tokens: int = 0
     cost_usd: float = 0.0
     cost_known: bool = True
 
@@ -74,18 +82,24 @@ def _default_completion() -> CompletionFn:
     return litellm.completion
 
 
-def _usage(response: Any) -> tuple[int, int]:
+def _usage(response: Any) -> tuple[int, int, int, int]:
+    """(input, output, cache-read, cache-write) tokens. Input includes both cache counts."""
     usage = getattr(response, "usage", None)
     if usage is None and isinstance(response, dict):
         usage = response.get("usage")
     if usage is None:
-        return 0, 0
+        return 0, 0, 0, 0
 
     def read(name: str) -> int:
         value = usage.get(name) if isinstance(usage, dict) else getattr(usage, name, 0)
         return int(value or 0)
 
-    return read("prompt_tokens"), read("completion_tokens")
+    return (
+        read("prompt_tokens"),
+        read("completion_tokens"),
+        read("cache_read_input_tokens"),
+        read("cache_creation_input_tokens"),
+    )
 
 
 def _text(response: Any) -> str:
@@ -165,15 +179,21 @@ class LLMClient:
             kwargs["reasoning_effort"] = cfg.reasoning_effort
         if cfg.api_base:
             kwargs["api_base"] = cfg.api_base
+        if self.config.llm.prompt_cache and provider_of(cfg.model) in MARKED_CACHE_PROVIDERS:
+            # The system message is identical across a stage's calls, so it is the
+            # part worth keeping. LiteLLM turns this into the provider's marker.
+            kwargs["cache_control_injection_points"] = [{"location": "message", "role": "system"}]
 
         response = completion(**kwargs)
-        input_tokens, output_tokens = _usage(response)
+        input_tokens, output_tokens, cache_read, cache_write = _usage(response)
         cost, known = self._cost_fn(response)
         result = LLMResult(
             text=_text(response),
             model=cfg.model,
             input_tokens=input_tokens,
             output_tokens=output_tokens,
+            cache_read_tokens=cache_read,
+            cache_write_tokens=cache_write,
             cost_usd=cost,
             cost_known=known,
         )
@@ -184,6 +204,8 @@ class LLMClient:
                     model=cfg.model,
                     input_tokens=input_tokens,
                     output_tokens=output_tokens,
+                    cache_read_tokens=cache_read,
+                    cache_write_tokens=cache_write,
                     cost_usd=cost,
                     cost_known=known,
                 )

@@ -224,7 +224,13 @@ class ZoteroClient:
         assert self._user_id is not None
         return self._user_id
 
-    def _paged(self, path: str, params: dict[str, Any] | None = None) -> Iterator[dict[str, Any]]:
+    def _paged(
+        self,
+        path: str,
+        params: dict[str, Any] | None = None,
+        *,
+        on_page: Callable[[int, int], None] | None = None,
+    ) -> Iterator[dict[str, Any]]:
         start = 0
         while True:
             page_params = {"format": "json", "limit": PAGE_SIZE, "start": start, **(params or {})}
@@ -233,6 +239,8 @@ class ZoteroClient:
             yield from rows
             start += len(rows)
             total = int(response.headers.get("Total-Results") or 0)
+            if on_page is not None:
+                on_page(start, total)
             if not rows:
                 return
             if total:
@@ -254,25 +262,43 @@ class ZoteroClient:
             )
         return found
 
-    def items(self, *, abstract_chars: int = 1000) -> list[Item]:
+    def items(
+        self,
+        *,
+        abstract_chars: int = 1000,
+        progress: Callable[[str], None] | None = None,
+    ) -> list[Item]:
         """Top-level bibliographic items, oldest additions first."""
         params = {"sort": "dateAdded", "direction": "asc"}
+
+        def report(done: int, total: int) -> None:
+            if progress is not None:
+                progress(f"  items: {done:,}" + (f" of {total:,}" if total else ""))
+
         items = []
-        for raw in self._paged(f"/users/{self.user_id}/items/top", params):
+        for raw in self._paged(f"/users/{self.user_id}/items/top", params, on_page=report):
             item = parse_item(raw, abstract_chars=abstract_chars)
             if item is not None:
                 items.append(item)
         return items
 
-    def survey(self, *, abstract_chars: int = 1000) -> LibrarySurvey:
+    def survey(
+        self,
+        *,
+        abstract_chars: int = 1000,
+        progress: Callable[[str], None] | None = None,
+    ) -> LibrarySurvey:
         info = self.key_info()
+        collections = self.collections()
+        if progress is not None:
+            progress(f"  collections: {len(collections)}")
         return LibrarySurvey(
             user_id=info.user_id,
             username=info.username,
             key_can_write=info.can_write,
             fetched_at=dt.datetime.now(dt.UTC),
-            collections=self.collections(),
-            items=self.items(abstract_chars=abstract_chars),
+            collections=collections,
+            items=self.items(abstract_chars=abstract_chars, progress=progress),
         )
 
 

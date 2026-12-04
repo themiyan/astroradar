@@ -42,6 +42,9 @@ class BudgetConfig(BaseModel):
 class LLMConfig(BaseModel):
     stages: dict[str, StageConfig] = Field(default_factory=dict)
     budget: BudgetConfig = Field(default_factory=BudgetConfig)
+    # Reuse the unchanging start of a prompt across calls where the provider
+    # needs to be asked for it. Providers that cache by themselves ignore this.
+    prompt_cache: bool = True
 
     def stage(self, name: str) -> StageConfig:
         try:

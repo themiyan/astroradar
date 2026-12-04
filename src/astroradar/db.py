@@ -23,9 +23,12 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     create_engine,
+    inspect,
+    text,
 )
 from sqlalchemy.engine import Engine, make_url
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
+from sqlalchemy.schema import CreateColumn
 
 
 def utcnow() -> dt.datetime:
@@ -116,6 +119,9 @@ class LLMCall(Base):
     model: Mapped[str] = mapped_column(String(128))
     input_tokens: Mapped[int] = mapped_column(Integer, default=0)
     output_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    # Parts of input_tokens that were read from, or written to, the prompt cache.
+    cache_read_tokens: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    cache_write_tokens: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     cost_usd: Mapped[float] = mapped_column(Float, default=0.0)
     # False when the provider's price is unknown and cost_usd is a placeholder.
     cost_known: Mapped[bool] = mapped_column(Boolean, default=True)
@@ -153,8 +159,37 @@ def make_engine(url: str) -> Engine:
     return create_engine(url, future=True)
 
 
+def ensure_columns(engine: Engine) -> list[str]:
+    """Add columns the models define but an older database lacks.
+
+    This is the whole migration story for now: additive changes only. A new
+    column must be nullable or carry a server default, so existing rows stay
+    valid. Anything else needs a real migration.
+    """
+    inspector = inspect(engine)
+    added: list[str] = []
+    with engine.begin() as connection:
+        for table in Base.metadata.sorted_tables:
+            if not inspector.has_table(table.name):
+                continue
+            existing = {column["name"] for column in inspector.get_columns(table.name)}
+            for column in table.columns:
+                if column.name in existing:
+                    continue
+                if not column.nullable and column.server_default is None:
+                    raise RuntimeError(
+                        f"Cannot add {table.name}.{column.name} to an existing database: "
+                        "it is required and has no server default."
+                    )
+                definition = CreateColumn(column).compile(dialect=engine.dialect)
+                connection.execute(text(f"ALTER TABLE {table.name} ADD COLUMN {definition}"))
+                added.append(f"{table.name}.{column.name}")
+    return added
+
+
 def init_db(engine: Engine) -> None:
     Base.metadata.create_all(engine)
+    ensure_columns(engine)
 
 
 def make_session_factory(engine: Engine) -> sessionmaker[Session]:

@@ -24,6 +24,11 @@ llm:
       reasoning_effort: low
       max_output_tokens: 6000
       batch_size: 10
+  # Prompt caching: the instructions and profile that open every screening
+  # call are stored by the provider for a few minutes and billed at a fraction
+  # of the normal input price when reused. Applied where the provider needs to
+  # be asked (Anthropic); others cache without being asked.
+  prompt_cache: true
   budget:
     # Hard caps. When either is reached the pipeline keeps ingesting metadata
     # and skips model calls until the period rolls over.

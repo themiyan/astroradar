@@ -172,3 +172,36 @@ def test_secrets_push_command_skips_missing_keys(monkeypatch, tmp_path):
     assert "ZOTERO_API_KEY: stored" in result.output
     assert "zot-value" not in result.output
     assert pushed == ["ZOTERO_API_KEY"]
+
+
+def test_older_databases_gain_new_columns(tmp_path):
+    from sqlalchemy import inspect, text
+
+    from astroradar.db import LLMCall, init_db, make_engine, make_session_factory, session_scope
+
+    engine = make_engine(f"sqlite:///{tmp_path / 'old.db'}")
+    with engine.begin() as connection:
+        # The llm_calls table as it was before the cache columns existed.
+        connection.execute(
+            text(
+                "CREATE TABLE llm_calls (id INTEGER PRIMARY KEY, stage VARCHAR(32), "
+                "model VARCHAR(128), input_tokens INTEGER, output_tokens INTEGER, "
+                "cost_usd FLOAT, cost_known BOOLEAN, created_at DATETIME)"
+            )
+        )
+        connection.execute(
+            text(
+                "INSERT INTO llm_calls (stage, model, input_tokens, output_tokens, cost_usd, "
+                "cost_known) VALUES ('screen', 'm', 10, 5, 0.1, 1)"
+            )
+        )
+
+    init_db(engine)
+    init_db(engine)  # running it again changes nothing
+
+    columns = {c["name"] for c in inspect(engine).get_columns("llm_calls")}
+    assert {"cache_read_tokens", "cache_write_tokens"} <= columns
+    with session_scope(make_session_factory(engine)) as session:
+        old = session.get(LLMCall, 1)
+        assert old.cache_read_tokens == 0 and old.cost_usd == 0.1
+        session.add(LLMCall(stage="screen", model="m", cache_read_tokens=7))

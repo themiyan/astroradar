@@ -229,3 +229,50 @@ def test_prompts_carry_the_profile_and_delimit_paper_text(profile):
 def test_extract_json_tolerates_fences_and_prose():
     assert extract_json('```json\n{"a": 1}\n```') == {"a": 1}
     assert extract_json('Here you go: {"results": []} Hope that helps.') == {"results": []}
+
+
+def test_prompt_cache_is_requested_only_where_it_needs_asking(config, factory):
+    seen = []
+
+    def model(**kwargs):
+        seen.append(kwargs)
+        return fake_response({"results": []})
+
+    def ask():
+        from astroradar.screen import ScreenBatch
+
+        client = LLMClient(config, factory, completion_fn=model)
+        client.complete_json("screen", "s", "u", ScreenBatch)
+        return seen[-1]
+
+    config.llm.stages["screen"].model = "anthropic/claude-haiku-5-5"
+    assert ask()["cache_control_injection_points"] == [{"location": "message", "role": "system"}]
+
+    config.llm.stages["screen"].model = "openai/some-model"
+    assert "cache_control_injection_points" not in ask()
+
+    config.llm.stages["screen"].model = "anthropic/claude-haiku-5-5"
+    config.llm.prompt_cache = False
+    assert "cache_control_injection_points" not in ask()
+
+
+def test_cache_use_is_recorded(config, factory, profile, rss_bytes):
+    _ingest(factory, rss_bytes)
+
+    def model(**kwargs):
+        user = [m for m in kwargs["messages"] if m["role"] == "user"][0]["content"]
+        results = [{"arxiv_id": i, "tier": "archive", "reason": "r"} for i in _ids_in(user)]
+        response = fake_response({"results": results}, prompt_tokens=1000)
+        response["usage"]["cache_read_input_tokens"] = 800
+        response["usage"]["cache_creation_input_tokens"] = 50
+        return response
+
+    stats = screen_date(
+        config, factory, LLMClient(config, factory, completion_fn=model), DATE, profile=profile
+    )
+
+    assert stats.calls == 2
+    assert stats.input_tokens == 2000 and stats.cache_read_tokens == 1600
+    with session_scope(factory) as session:
+        rows = session.scalars(select(LLMCall)).all()
+        assert [(r.cache_read_tokens, r.cache_write_tokens) for r in rows] == [(800, 50), (800, 50)]

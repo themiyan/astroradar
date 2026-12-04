@@ -91,6 +91,8 @@ class ScreenStats(BaseModel):
     by_tier: dict[str, int] = Field(default_factory=dict)
     discovery: int = 0
     calls: int = 0
+    input_tokens: int = 0
+    cache_read_tokens: int = 0
     stopped: str | None = None
 
     @property
@@ -209,7 +211,11 @@ def screen_date(
     def run_batch(batch: list[Paper]) -> list[Paper]:
         """Screen one batch and return the papers the model failed to cover."""
         stats.calls += 1
-        parsed, _ = client.complete_json("screen", system, build_user_prompt(batch), ScreenBatch)
+        parsed, used = client.complete_json(
+            "screen", system, build_user_prompt(batch), ScreenBatch
+        )
+        stats.input_tokens += used.input_tokens
+        stats.cache_read_tokens += used.cache_read_tokens
         by_id = {p.arxiv_id: p for p in batch}
         seen: set[str] = set()
         with session_scope(session_factory) as session:

@@ -55,7 +55,11 @@ profile and arXiv categories.
   and no keys: use fixtures and inject `completion_fn` into `LLMClient`.
 - Changing a prompt means bumping its `PROMPT_VERSION`, so stored results stay
   traceable to the prompt that produced them.
-- Schema changes need a note in `docs/PLAN.md` until migrations are added.
+- Schema changes need a note in `docs/PLAN.md` until migrations are added. A new
+  column must be nullable or have a `server_default`, so `ensure_columns` can add
+  it to existing databases.
+- Keep the part of a prompt that repeats across calls (instructions, profile,
+  later the paper text) at the start and byte-identical, so it can be cached.
 - Be polite to arXiv: one request every three seconds at most, a descriptive
   User-Agent, and backoff on 429 or 5xx.
 - Work on a branch and open a pull request. Do not push to `main`.

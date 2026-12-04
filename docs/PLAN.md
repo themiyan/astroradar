@@ -91,7 +91,11 @@ interaction, which fights keyboard triage and animation.
 - Screening reads titles and abstracts only.
 - A day on which both scheduled runs fail is not yet recovered automatically.
 - The GitHub Models and local-model routes are configured but untested.
-- No prompt caching yet; the screening cost is small enough not to need it.
+- Prompt caching covers the system message of each stage. It will matter most
+  for full-text reads and paper chat, where the paper itself is the reused part.
+- Schema changes so far are additive and applied by `ensure_columns` when the
+  database opens (`llm_calls.cache_read_tokens`, `llm_calls.cache_write_tokens`).
+  Anything that is not a new nullable or defaulted column needs real migrations.
 
 ## Open questions
 

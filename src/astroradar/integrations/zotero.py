@@ -24,6 +24,8 @@ from astroradar.net import CERTIFICATE_HELP, describe_error, is_certificate_erro
 
 API_BASE = "https://api.zotero.org"
 PAGE_SIZE = 100
+# The longest pause this client will sit through when Zotero asks for one.
+MAX_WAIT_SECONDS = 600
 # Child records and free-standing files are not papers.
 SKIPPED_TYPES = {"attachment", "note", "annotation"}
 
@@ -185,11 +187,10 @@ class ZoteroClient:
             if response.status_code == 200:
                 backoff = response.headers.get("Backoff")
                 if backoff:
-                    self._sleep(min(float(backoff), 60.0))
+                    self._wait(float(backoff))
                 return response
             if response.status_code in (429, 503):
-                wait = float(response.headers.get("Retry-After") or 5 * (attempt + 1))
-                self._sleep(min(wait, 120.0))
+                self._wait(float(response.headers.get("Retry-After") or 5 * (attempt + 1)))
                 last = f"HTTP {response.status_code}"
                 continue
             if response.status_code == 403:
@@ -200,6 +201,14 @@ class ZoteroClient:
                 raise ZoteroNotFound(f"Zotero has nothing at {path}")
             raise ZoteroError(f"Zotero returned HTTP {response.status_code} for {path}")
         raise ZoteroError(f"Could not reach Zotero for {path}. {last}")
+
+    def _wait(self, seconds: float) -> None:
+        """Pause for as long as Zotero asks. Give up if that is unreasonably long."""
+        if seconds > MAX_WAIT_SECONDS:
+            raise ZoteroError(
+                f"Zotero asked for a pause of {seconds:.0f} seconds. Try again later."
+            )
+        self._sleep(seconds)
 
     def key_info(self) -> KeyInfo:
         try:

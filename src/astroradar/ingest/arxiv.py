@@ -65,7 +65,10 @@ class ArxivEntry(BaseModel):
 
 
 class IngestStats(BaseModel):
+    # The date of the newest stored announcement, and the date the feed itself
+    # carries. They differ when a feed is empty or nothing in it was kept.
     announce_date: dt.date | None = None
+    feed_date: dt.date | None = None
     in_feed: int = 0
     kept: int = 0
     new_papers: int = 0
@@ -290,14 +293,18 @@ def ingest_feeds(
     """Fetch every configured feed and store what it announces."""
     merged: dict[tuple[str, str], ArxivEntry] = {}
     in_feed = 0
+    feed_date: dt.date | None = None
     for index, feed in enumerate(feeds):
         if index:
             time.sleep(3)  # arXiv asks for at most one request every three seconds
-        _, entries = parse_rss(fetch_feed(feed, client=client))
+        published, entries = parse_rss(fetch_feed(feed, client=client))
+        if published and (feed_date is None or published > feed_date):
+            feed_date = published
         in_feed += len(entries)
         for entry in entries:
             if matches_categories(entry, categories or []):
                 merged.setdefault((entry.arxiv_id, entry.announce_type), entry)
     stats = store_entries(session, list(merged.values()))
     stats.in_feed = in_feed
+    stats.feed_date = feed_date
     return stats

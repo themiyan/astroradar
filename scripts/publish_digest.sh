@@ -3,8 +3,9 @@
 # watchers) and as the workflow run summary.
 #
 # Usage: scripts/publish_digest.sh YYYY-MM-DD path/to/digest.md
-# A second run for the same date updates the existing issue instead of
-# opening another one.
+# Safe to run on every pipeline run: it opens the issue if there is none,
+# updates it if the digest changed, and otherwise does nothing. That also
+# repairs a run in which the database was saved but publishing failed.
 
 set -euo pipefail
 
@@ -32,8 +33,14 @@ matches="$(gh issue list --label "$LABEL" --state all --search "\"${TITLE}\" in:
 existing="$(head -n 1 <<<"$matches")"
 
 if [[ -n "$existing" ]]; then
-  gh issue edit "$existing" --body-file "$BODY" >/dev/null
-  echo "Updated issue #${existing}."
+  # Command substitution drops trailing newlines, which GitHub may also trim.
+  current="$(gh issue view "$existing" --json body --jq .body)"
+  if [[ "$current" == "$(cat "$BODY")" ]]; then
+    echo "Issue #${existing} is already up to date."
+  else
+    gh issue edit "$existing" --body-file "$BODY" >/dev/null
+    echo "Updated issue #${existing}."
+  fi
 else
   gh issue create --title "$TITLE" --label "$LABEL" --body-file "$BODY"
 fi

@@ -18,6 +18,7 @@ from astroradar.db import (
     Paper,
     Run,
     Screening,
+    describe_database,
     init_db,
     make_engine,
     make_session_factory,
@@ -32,6 +33,7 @@ from astroradar.keys import (
     ensure_model_key,
     get_secret,
     key_name_for_model,
+    load_dotenv,
     provider_of,
     push_secret,
 )
@@ -41,6 +43,8 @@ from astroradar.screen import ScreenStats, latest_announce_date, screen_date
 
 # Applies to every connection this process makes, including the model provider's.
 use_system_certificates()
+# Keys kept in a local .env file. Real environment variables take precedence.
+load_dotenv()
 
 app = typer.Typer(
     add_completion=False,
@@ -82,9 +86,10 @@ def _record_run(factory, stage: str, date: dt.date | None, status: str, n: int, 
 def _do_ingest(config: Config, factory, feed_file: Path | None) -> IngestStats:
     with session_scope(factory) as session:
         if feed_file is not None:
-            _, entries = parse_rss(feed_file.read_bytes())
+            feed_date, entries = parse_rss(feed_file.read_bytes())
             stats = store_entries(session, entries, source="file")
             stats.in_feed = len(entries)
+            stats.feed_date = feed_date
         else:
             stats = ingest_feeds(session, config.arxiv.feeds, categories=config.arxiv.categories)
     _record_run(factory, "ingest", stats.announce_date, "ok", stats.new_announcements)
@@ -140,7 +145,7 @@ def init(
     """Check the setup: config, database, profile, keys and connections."""
     config, factory = _setup(config_path)
     typer.echo(f"Config loaded. Feeds: {', '.join(config.arxiv.feeds)}")
-    typer.echo(f"Database ready: {config.database_url.split('@')[-1]}")
+    typer.echo(f"Database ready: {describe_database(config.database_url)}")
 
     profile = load_profile(config.screening.profile)
     words = len(profile.interests.split())
@@ -252,6 +257,12 @@ def run(
         raise typer.Exit(1) from exc
     _print_ingest(ingest_stats)
 
+    if ingest_stats.announce_date is None and ingest_stats.feed_date is not None:
+        # An empty feed (a holiday, or nothing kept by the category filter).
+        # There is no announcement to screen, and older digests are left alone.
+        typer.echo(f"Nothing announced for {ingest_stats.feed_date}. Nothing to do.")
+        _github_output(changed="false")
+        return
     with session_scope(factory) as session:
         target = ingest_stats.announce_date or latest_announce_date(session)
     if target is None:
@@ -287,6 +298,7 @@ def run(
         digest_date=target.isoformat(),
         digest_md=md_path,
         digest_json=json_path,
+        digest_dir=md_path.parent,
     )
 
 
@@ -311,7 +323,7 @@ def status(config_path: str | None = ConfigOption) -> None:
     typer.echo(f"Papers: {papers}. Announcements: {announcements}. Screenings: {screenings}.")
     typer.echo(f"Latest announcement date: {latest or 'none'}.")
     typer.echo(
-        f"Model calls: {calls}. Spend this month: ${float(spent or 0):.2f} "
+        f"Model calls: {calls}. Spend this month: ${float(spent or 0):.4f} "
         f"of ${config.llm.budget.monthly_usd:.2f}."
     )
     if tokens_in:

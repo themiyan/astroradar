@@ -38,13 +38,21 @@ restore() {
 
   # Read the list fully before searching it: under pipefail, a search that
   # exits early could make a present asset look absent.
-  local names
+  local names source
   names="$(asset_names)"
   if grep -qx "$LATEST" <<<"$names"; then
-    gh release download "$TAG" --pattern "$LATEST" --dir "$WORK" --clobber
-    gunzip -c "$WORK/$LATEST" > "$DB"
-    echo "Restored $(du -h "$DB" | cut -f1) database."
-    wc -c < "$WORK/$LATEST" | tr -d ' ' > "$MARKER"
+    source="$LATEST"
+  else
+    # "latest" can be missing if an earlier save was interrupted while
+    # replacing it. The newest dated backup is then the database.
+    source="$({ grep -E '^astroradar-[0-9]{8}\.db\.gz$' <<<"$names" || true; } | sort -r | head -n 1)"
+  fi
+
+  if [[ -n "$source" ]]; then
+    gh release download "$TAG" --pattern "$source" --dir "$WORK" --clobber
+    gunzip -c "$WORK/$source" > "$DB"
+    echo "Restored $(du -h "$DB" | cut -f1) database from $source."
+    wc -c < "$WORK/$source" | tr -d ' ' > "$MARKER"
   else
     echo "No stored database: starting fresh."
     echo 0 > "$MARKER"

@@ -137,3 +137,22 @@ def test_old_backups_are_pruned(env):
     dated = [a for a in assets(env) if a != "astroradar-latest.db.gz"]
     assert len(dated) == 3
     assert "astroradar-20260101.db.gz" not in dated  # the oldest went first
+
+
+def test_restore_falls_back_to_the_newest_dated_backup(env):
+    run(env, "restore")
+    contents = os.urandom(20_000)  # incompressible, so its stored size is meaningful
+    db_path(env).write_bytes(contents)
+    assert run(env, "save").returncode == 0
+    release = Path(env["FAKE_GH_STORE"]) / "astroradar-state"
+    (release / "astroradar-latest.db.gz").unlink()  # as if a save had been interrupted
+    db_path(env).unlink()
+
+    result = run(env, "restore")
+
+    assert result.returncode == 0, result.stderr
+    assert db_path(env).read_bytes() == contents
+
+    # The shrink guard is armed again, because the restore recorded a real size.
+    db_path(env).write_bytes(b"x")
+    assert run(env, "save").returncode != 0

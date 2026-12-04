@@ -2,8 +2,9 @@
 
 Order of precedence for a secret called NAME:
 
-1. the environment variable NAME (how GitHub Actions and ``.env`` supply it);
-2. on macOS, a generic password in the Keychain whose service name is given by
+1. the environment variable NAME (how GitHub Actions supplies it);
+2. a line ``NAME=value`` in a local ``.env`` file, read at start-up;
+3. on macOS, a generic password in the Keychain whose service name is given by
    ``secrets.keychain`` in the config (defaulting to NAME itself).
 
 Values are never logged, printed or written to disk by this module.
@@ -27,6 +28,32 @@ PROVIDER_KEY_NAMES: dict[str, str] = {
 
 # Providers that run without any key (local models).
 KEYLESS_PROVIDERS = {"ollama", "ollama_chat"}
+
+
+def load_dotenv(path: str = ".env") -> list[str]:
+    """Read KEY=VALUE lines from a local ``.env`` file into the environment.
+
+    Variables that are already set win, so a real environment variable or a
+    GitHub secret is never replaced. Returns the names that were added.
+    """
+    try:
+        with open(path, encoding="utf-8") as handle:
+            lines = handle.read().splitlines()
+    except OSError:
+        return []
+    added = []
+    for line in lines:
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        name, _, value = line.removeprefix("export ").partition("=")
+        name, value = name.strip(), value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+            value = value[1:-1]
+        if name and value and not os.environ.get(name):
+            os.environ[name] = value
+            added.append(name)
+    return added
 
 
 class MissingSecret(RuntimeError):

@@ -156,9 +156,16 @@ def watch_hits(paper: Paper, watchlist: Watchlist) -> list[str]:
     return hits
 
 
-def candidates(session: Session, date: dt.date, *, include_replacements: bool) -> list[Paper]:
-    """Papers announced on ``date`` that have not been screened under this prompt."""
-    types = ["new", "cross"] + (["replace", "replace-cross"] if include_replacements else [])
+SCREENED_TYPES = ("new", "cross")
+
+
+def candidates(session: Session, date: dt.date) -> list[Paper]:
+    """New and cross-listed papers of ``date`` not yet screened under this prompt.
+
+    Replacements are recorded at ingestion but not screened again: an assessment
+    is tied to the paper, not to one version of it.
+    """
+    types = list(SCREENED_TYPES)
     done = select(Screening.arxiv_id).where(Screening.prompt_version == PROMPT_VERSION)
     rows = session.scalars(
         select(Paper)
@@ -203,7 +210,7 @@ def screen_date(
     stats = ScreenStats(announce_date=date)
 
     with session_scope(session_factory) as session:
-        todo = candidates(session, date, include_replacements=config.arxiv.screen_replacements)
+        todo = candidates(session, date)
     if limit is not None:
         todo = todo[:limit]
     stats.candidates = len(todo)

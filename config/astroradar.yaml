@@ -7,8 +7,8 @@ arxiv:
   # Optional filter: keep only papers with at least one of these categories.
   # A bare archive name matches all of its sub-categories. Empty keeps everything.
   categories: []
-  # Replacements are always recorded; set true to screen them again as well.
-  screen_replacements: false
+  # Replacements (new versions of earlier papers) are recorded but not screened
+  # again. Telling you what changed in a revision is planned.
 
 database:
   # Used when the DATABASE_URL environment variable is not set.
@@ -34,6 +34,10 @@ llm:
     # and skips model calls until the period rolls over.
     daily_usd: 2.0
     monthly_usd: 15.0
+    # A paid model whose price is not known is charged at this rate per million
+    # tokens, so it still counts against the caps. To use the real price, set
+    # input_usd_per_mtok and output_usd_per_mtok on the stage.
+    unknown_price_usd_per_mtok: 30.0
 
 screening:
   profile: config/profile.yaml

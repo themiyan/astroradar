@@ -25,13 +25,19 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from astroradar.config import Config, StageConfig
 from astroradar.db import LLMCall, session_scope, utcnow
-from astroradar.keys import provider_of
+from astroradar.keys import KEYLESS_PROVIDERS, provider_of
 
 log = logging.getLogger(__name__)
 
 T = TypeVar("T", bound=BaseModel)
 CompletionFn = Callable[..., Any]
 CostFn = Callable[[Any], tuple[float, bool]]
+# USD per token for (input, output), or None when the price is not known.
+PriceFn = Callable[[str], tuple[float, float] | None]
+
+# Used only to bound a call before it is sent: deliberately pessimistic.
+CHARS_PER_TOKEN_FLOOR = 2.5
+CACHE_WRITE_PREMIUM = 1.25
 
 
 class BudgetExceeded(RuntimeError):
@@ -109,13 +115,25 @@ def _text(response: Any) -> str:
     return content or ""
 
 
-def _cost(response: Any) -> tuple[float, bool]:
+def _litellm_cost(response: Any) -> float | None:
     try:
         import litellm
 
-        return float(litellm.completion_cost(completion_response=response)), True
-    except Exception:  # unknown model or local provider: record tokens only
-        return 0.0, False
+        return float(litellm.completion_cost(completion_response=response))
+    except Exception:  # a model LiteLLM has no price for
+        return None
+
+
+def _litellm_price(model: str) -> tuple[float, float] | None:
+    try:
+        import litellm
+
+        info = litellm.model_cost.get(model) or litellm.model_cost.get(model.split("/", 1)[-1])
+    except Exception:
+        return None
+    if not info or info.get("input_cost_per_token") is None:
+        return None
+    return float(info["input_cost_per_token"]), float(info.get("output_cost_per_token") or 0.0)
 
 
 class LLMClient:
@@ -126,13 +144,16 @@ class LLMClient:
         *,
         completion_fn: CompletionFn | None = None,
         cost_fn: CostFn | None = None,
+        price_fn: PriceFn | None = None,
     ) -> None:
         self.config = config
         self.session_factory = session_factory
         self._completion = completion_fn
-        # With an injected completion function (tests, custom adapters) and no
-        # cost function, calls are recorded as free.
-        self._cost_fn = cost_fn or (_cost if completion_fn is None else lambda _: (0.0, True))
+        # With an injected completion function (tests, custom adapters) and
+        # nothing said about money, calls are treated as free.
+        injected = completion_fn is not None
+        self._cost_fn = cost_fn or ((lambda _: (0.0, True)) if injected else None)
+        self._price_fn = price_fn or ((lambda _: (0.0, 0.0)) if injected else _litellm_price)
 
     # -- budget ---------------------------------------------------------------
 
@@ -145,26 +166,54 @@ class LLMClient:
             )
         return float(total or 0.0)
 
-    def check_budget(self) -> None:
+    def prices(self, cfg: StageConfig) -> tuple[float, float, bool]:
+        """USD per token for (input, output) and whether that price is known.
+
+        Order: a price set on the stage, the provider's published price, free
+        for local models, and otherwise a deliberately high fallback so that an
+        unpriced paid model still counts against the budget.
+        """
+        if cfg.input_usd_per_mtok is not None or cfg.output_usd_per_mtok is not None:
+            price_in = (cfg.input_usd_per_mtok or 0.0) / 1e6
+            price_out = (cfg.output_usd_per_mtok or 0.0) / 1e6
+            return price_in, price_out, True
+        known = self._price_fn(cfg.model)
+        if known is not None:
+            return known[0], known[1], True
+        if provider_of(cfg.model) in KEYLESS_PROVIDERS:
+            return 0.0, 0.0, True
+        fallback = self.config.llm.budget.unknown_price_usd_per_mtok / 1e6
+        return fallback, fallback, False
+
+    def ceiling(self, cfg: StageConfig, messages: list[dict[str, str]]) -> float:
+        """The most the next call could cost, assuming the worst on every count."""
+        price_in, price_out, _ = self.prices(cfg)
+        chars = sum(len(str(m.get("content", ""))) for m in messages)
+        input_tokens = chars / CHARS_PER_TOKEN_FLOOR + 200
+        return input_tokens * price_in * CACHE_WRITE_PREMIUM + cfg.max_output_tokens * price_out
+
+    def check_budget(self, upcoming: float = 0.0) -> None:
+        """Refuse the next call if it is, or could push spending, over a cap."""
         now = utcnow()
         budget = self.config.llm.budget
         day_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
         month_start = day_start.replace(day=1)
-        spent_month = self.spend_since(month_start)
-        if spent_month >= budget.monthly_usd:
-            raise BudgetExceeded(
-                f"Monthly budget reached: ${spent_month:.2f} of ${budget.monthly_usd:.2f}"
-            )
-        spent_day = self.spend_since(day_start)
-        if spent_day >= budget.daily_usd:
-            raise BudgetExceeded(
-                f"Daily budget reached: ${spent_day:.2f} of ${budget.daily_usd:.2f}"
-            )
+        for label, spent, cap in (
+            ("Monthly", self.spend_since(month_start), budget.monthly_usd),
+            ("Daily", self.spend_since(day_start), budget.daily_usd),
+        ):
+            if spent >= cap:
+                raise BudgetExceeded(f"{label} budget reached: ${spent:.2f} of ${cap:.2f}")
+            if spent + upcoming > cap:
+                raise BudgetExceeded(
+                    f"{label} budget would be exceeded: ${spent:.2f} spent of ${cap:.2f}, "
+                    f"and the next call could cost up to ${upcoming:.2f}"
+                )
 
     # -- calls ----------------------------------------------------------------
 
     def _call(self, stage: str, cfg: StageConfig, messages: list[dict[str, str]]) -> LLMResult:
-        self.check_budget()
+        self.check_budget(self.ceiling(cfg, messages))
         completion = self._completion or _default_completion()
         kwargs: dict[str, Any] = {
             "model": cfg.model,
@@ -186,7 +235,7 @@ class LLMClient:
 
         response = completion(**kwargs)
         input_tokens, output_tokens, cache_read, cache_write = _usage(response)
-        cost, known = self._cost_fn(response)
+        cost, known = self._price_response(cfg, response, input_tokens, output_tokens)
         result = LLMResult(
             text=_text(response),
             model=cfg.model,
@@ -211,6 +260,25 @@ class LLMClient:
                 )
             )
         return result
+
+    def _price_response(
+        self, cfg: StageConfig, response: Any, input_tokens: int, output_tokens: int
+    ) -> tuple[float, bool]:
+        if self._cost_fn is not None:
+            return self._cost_fn(response)
+        price_in, price_out, known = self.prices(cfg)
+        if cfg.input_usd_per_mtok is None and cfg.output_usd_per_mtok is None:
+            exact = _litellm_cost(response)
+            if exact is not None:
+                return exact, True
+        # No published price: charge the configured or fallback rate so the
+        # budget still fills up. cost_known records which of the two it was.
+        return input_tokens * price_in + output_tokens * price_out, known
+
+    def complete_text(self, stage: str, system: str, messages: list[dict[str, str]]) -> LLMResult:
+        """A plain-text reply for a conversation. Used for questions about a paper."""
+        cfg = self.config.llm.stage(stage)
+        return self._call(stage, cfg, [{"role": "system", "content": system}, *messages])
 
     def complete_json(
         self, stage: str, system: str, user: str, schema: type[T], *, repair_attempts: int = 1

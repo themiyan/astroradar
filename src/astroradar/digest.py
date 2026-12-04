@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 
 from astroradar.config import Config, Profile, load_profile
 from astroradar.db import Announcement, LLMCall, Paper, Screening
-from astroradar.screen import PROMPT_VERSION, watch_hits
+from astroradar.screen import PROMPT_VERSION, SCREENED_TYPES, watch_hits
 
 
 class DigestItem(BaseModel):
@@ -97,9 +97,7 @@ def build_digest(
         .order_by(Paper.arxiv_id)
     ).all()
 
-    screen_types = {"new", "cross"}
-    if config.arxiv.screen_replacements:
-        screen_types |= {"replace", "replace-cross"}
+    screen_types = set(SCREENED_TYPES)
 
     seen: set[str] = set()
     skim: list[DigestItem] = []
@@ -139,15 +137,15 @@ def build_digest(
         else:
             digest.archived += 1
 
-    # Watchlist matches lead each list; the model's order is kept otherwise.
-    digest.must_read.sort(key=lambda i: not i.watch_hits)
-    skim.sort(key=lambda i: not i.watch_hits)
-    digest.unscreened.sort(key=lambda i: (not i.watch_hits, i.announce_type != "new"))
-
     digest.discovery = discovery[: config.screening.discovery_max]
     overflow = discovery[config.screening.discovery_max :]
     skim += [i for i in overflow if i.tier == "skim"]
     digest.archived += sum(1 for i in overflow if i.tier != "skim")
+
+    # Watchlist matches lead each list; the model's order is kept otherwise.
+    digest.must_read.sort(key=lambda i: not i.watch_hits)
+    skim.sort(key=lambda i: not i.watch_hits)
+    digest.unscreened.sort(key=lambda i: (not i.watch_hits, i.announce_type != "new"))
     digest.skim = skim[: config.screening.skim_max]
     digest.skim_hidden = max(0, len(skim) - config.screening.skim_max)
 

@@ -243,3 +243,18 @@ def test_progress_is_reported(monkeypatch):
     assert messages[0] == "  collections: 3"
     assert messages[-1] == "  items: 5 of 5"
     assert len(messages) == 4  # one line for collections, one per page of items
+
+
+def test_long_pauses_are_honoured_or_refused():
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"userID": 1}, headers={"Backoff": "90"})
+
+    slept: list[float] = []
+    http = httpx.Client(transport=httpx.MockTransport(handler))
+    ZoteroClient("test-key", client=http, sleep=slept.append).key_info()
+    assert slept == [90.0]  # the full pause, not a shortened one
+
+    busy = httpx.Response(429, headers={"Retry-After": "7200"})
+    http = httpx.Client(transport=httpx.MockTransport(lambda request: busy))
+    with pytest.raises(ZoteroError, match="7200 seconds"):
+        ZoteroClient("test-key", client=http, sleep=slept.append).key_info()

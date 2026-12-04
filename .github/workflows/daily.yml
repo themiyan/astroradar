@@ -34,7 +34,11 @@ jobs:
     timeout-minutes: 30
     env:
       GH_TOKEN: ${{ github.token }}
-      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      # Without a hosted database the pipeline uses exactly the file that
+      # scripts/state.sh restores and saves, whatever the config file says.
+      HOSTED_DB: ${{ secrets.DATABASE_URL != '' }}
+      DATABASE_URL: ${{ secrets.DATABASE_URL || 'sqlite:///data/astroradar.db' }}
+      ASTRORADAR_DB_PATH: data/astroradar.db
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
       OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
@@ -53,7 +57,7 @@ jobs:
 
       - name: Restore database
         id: restore
-        if: env.DATABASE_URL == ''
+        if: env.HOSTED_DB != 'true'
         run: scripts/state.sh restore
 
       - name: Run pipeline
@@ -71,11 +75,13 @@ jobs:
       # Runs even if the pipeline failed, so ingested papers and recorded spend
       # are kept. state.sh refuses to save unless the restore completed.
       - name: Save database
-        if: always() && env.DATABASE_URL == '' && steps.restore.outcome == 'success'
+        if: always() && env.HOSTED_DB != 'true' && steps.restore.outcome == 'success'
         run: scripts/state.sh save
 
+      # Runs whenever a digest exists, not only when it changed, so a failed
+      # delivery is repaired by the next run. The script skips identical issues.
       - name: Publish digest
-        if: steps.run.outputs.changed == 'true'
+        if: steps.run.outputs.digest_md != ''
         env:
           DIGEST_DATE: ${{ steps.run.outputs.digest_date }}
           DIGEST_MD: ${{ steps.run.outputs.digest_md }}
@@ -86,5 +92,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: digest-${{ steps.run.outputs.digest_date }}
-          path: digests/
+          path: ${{ steps.run.outputs.digest_dir }}
           retention-days: 30

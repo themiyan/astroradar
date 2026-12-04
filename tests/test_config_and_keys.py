@@ -205,3 +205,36 @@ def test_older_databases_gain_new_columns(tmp_path):
         old = session.get(LLMCall, 1)
         assert old.cache_read_tokens == 0 and old.cost_usd == 0.1
         session.add(LLMCall(stage="screen", model="m", cache_read_tokens=7))
+
+
+def test_database_description_never_shows_credentials():
+    from astroradar.db import describe_database
+
+    shown = describe_database(
+        "postgresql://reader:hunter2@db.example.org:5432/radar?password=alsosecret"
+    )
+    assert shown == "postgresql database 'radar' on db.example.org"
+    assert "hunter2" not in shown and "alsosecret" not in shown and "reader" not in shown
+    assert describe_database("sqlite:///data/astroradar.db") == "SQLite file data/astroradar.db"
+
+
+def test_dotenv_fills_only_what_is_missing(tmp_path, monkeypatch):
+    env = tmp_path / ".env"
+    env.write_text(
+        "# comment\nANTHROPIC_API_KEY=from-file\nexport ZOTERO_API_KEY='quoted value'\n"
+        "EMPTY=\nnot a line\n"
+    )
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "from-env")
+    monkeypatch.delenv("ZOTERO_API_KEY", raising=False)
+    monkeypatch.delenv("EMPTY", raising=False)
+
+    added = keys.load_dotenv(str(env))
+
+    import os
+
+    assert added == ["ZOTERO_API_KEY"]
+    assert os.environ["ANTHROPIC_API_KEY"] == "from-env"
+    assert os.environ["ZOTERO_API_KEY"] == "quoted value"
+    assert "EMPTY" not in os.environ
+    assert keys.load_dotenv(str(tmp_path / "missing")) == []
+    monkeypatch.delenv("ZOTERO_API_KEY", raising=False)

@@ -19,7 +19,6 @@ DEFAULT_CONFIG_PATH = "config/astroradar.yaml"
 class ArxivConfig(BaseModel):
     feeds: list[str] = Field(default_factory=lambda: ["astro-ph"])
     categories: list[str] = Field(default_factory=list)
-    screen_replacements: bool = False
 
 
 class DatabaseConfig(BaseModel):
@@ -32,11 +31,17 @@ class StageConfig(BaseModel):
     max_output_tokens: int = 4000
     batch_size: int = 10
     api_base: str | None = None
+    # Set these for a model whose price LiteLLM does not know.
+    input_usd_per_mtok: float | None = None
+    output_usd_per_mtok: float | None = None
 
 
 class BudgetConfig(BaseModel):
     daily_usd: float = 2.0
     monthly_usd: float = 15.0
+    # Charged per million tokens, input and output alike, when a paid model has
+    # no known price. High on purpose: an unpriced model must not run unbounded.
+    unknown_price_usd_per_mtok: float = 30.0
 
 
 class LLMConfig(BaseModel):

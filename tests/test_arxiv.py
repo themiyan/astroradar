@@ -157,3 +157,26 @@ def test_matches_categories(rss_bytes):
 )
 def test_detex(raw, expected):
     assert detex(raw) == expected
+
+
+def test_an_empty_feed_keeps_its_date_and_leaves_older_digests_alone(tmp_path, monkeypatch):
+    from typer.testing import CliRunner
+
+    from astroradar.cli import app
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("ASTRORADAR_CONFIG", raising=False)
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    output = tmp_path / "gh_output"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+    empty = tmp_path / "empty.xml"
+    empty.write_text(
+        "<rss><channel><pubDate>Sat, 05 Dec 2026 00:00:00 -0500</pubDate></channel></rss>"
+    )
+
+    result = CliRunner().invoke(app, ["run", "--no-llm", "--feed-file", str(empty)])
+
+    assert result.exit_code == 0, result.output
+    assert "Nothing announced for 2026-12-05" in result.output
+    assert output.read_text() == "changed=false\n"
+    assert not (tmp_path / "digests").exists()

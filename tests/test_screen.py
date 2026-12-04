@@ -65,10 +65,8 @@ class FakeModel:
 def test_only_new_and_cross_listed_papers_are_candidates(factory, rss_bytes):
     _ingest(factory, rss_bytes)
     with session_scope(factory) as session:
-        found = candidates(session, DATE, include_replacements=False)
-        everything = candidates(session, DATE, include_replacements=True)
+        found = candidates(session, DATE)
     assert len(found) == 4
-    assert len(everything) == 6
 
 
 def test_screen_stores_one_result_per_paper(config, factory, profile, rss_bytes):
@@ -276,3 +274,42 @@ def test_cache_use_is_recorded(config, factory, profile, rss_bytes):
     with session_scope(factory) as session:
         rows = session.scalars(select(LLMCall)).all()
         assert [(r.cache_read_tokens, r.cache_write_tokens) for r in rows] == [(800, 50), (800, 50)]
+
+
+def test_a_call_that_could_exceed_the_cap_is_not_sent(config, factory, profile, rss_bytes):
+    _ingest(factory, rss_bytes)
+    config.llm.budget.daily_usd = 0.01
+    config.llm.stages["screen"].max_output_tokens = 1000
+    model = FakeModel()
+    # $20 per million output tokens: 1,000 tokens of headroom alone is $0.02.
+    client = LLMClient(config, factory, completion_fn=model, price_fn=lambda m: (0.0, 20e-6))
+
+    stats = screen_date(config, factory, client, DATE, profile=profile)
+
+    assert model.calls == []
+    assert stats.screened == 0 and stats.unscreened == 4
+    assert stats.stopped and "would be exceeded" in stats.stopped
+
+
+def test_an_unpriced_paid_model_still_counts_against_the_budget(config, factory):
+    from astroradar.screen import ScreenBatch
+
+    config.llm.stages["screen"].model = "someprovider/unknown-model"
+    config.llm.budget.unknown_price_usd_per_mtok = 30.0
+    client = LLMClient(config, factory, price_fn=lambda m: None)
+    cfg = config.llm.stage("screen")
+
+    assert client.prices(cfg) == (30e-6, 30e-6, False)
+    # A local model is free, and a price set on the stage is used as given.
+    config.llm.stages["screen"].model = "ollama/llama"
+    assert client.prices(config.llm.stage("screen")) == (0.0, 0.0, True)
+    config.llm.stages["screen"].input_usd_per_mtok = 2.0
+    config.llm.stages["screen"].output_usd_per_mtok = 10.0
+    assert client.prices(config.llm.stage("screen")) == (2e-6, 10e-6, True)
+
+    # With no published price, tokens are charged at the stage's rate.
+    client._completion = lambda **kwargs: fake_response(
+        {"results": []}, prompt_tokens=1000, completion_tokens=100
+    )
+    _, used = client.complete_json("screen", "s", "u", ScreenBatch)
+    assert used.cost_usd == 1000 * 2e-6 + 100 * 10e-6

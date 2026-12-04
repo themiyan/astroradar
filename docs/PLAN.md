@@ -90,6 +90,12 @@ interaction, which fights keyboard triage and animation.
   announcement. Parsing the listing page would bring the digest forward.
 - Screening reads titles and abstracts only.
 - A day on which both scheduled runs fail is not yet recovered automatically.
+- Replacements are recorded but not screened again, and a paper keeps only its
+  latest title and abstract. Rebuilding an old digest after a revision therefore
+  shows the revised metadata. Per-version snapshots belong with revision
+  tracking in step 6.
+- The budget check bounds each call before sending it, using a pessimistic
+  token estimate, so it can refuse a call that would in fact have fitted.
 - The GitHub Models and local-model routes are configured but untested.
 - Prompt caching covers the system message of each stage. It will matter most
   for full-text reads and paper chat, where the paper itself is the reused part.

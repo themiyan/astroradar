@@ -112,3 +112,31 @@ def test_cli_run_without_a_model_is_idempotent(tmp_path, monkeypatch):
 
     status = runner.invoke(app, ["status"])
     assert "Papers: 6." in status.output
+
+
+def test_overflow_discoveries_with_a_watchlist_match_are_not_hidden(config, factory, rss_bytes):
+    from astroradar.config import Profile, Watchlist
+    from astroradar.db import Screening
+
+    _ingest(factory, rss_bytes)
+    config.screening.discovery_max = 0
+    config.screening.skim_max = 1
+    with session_scope(factory) as session:
+        for arxiv_id, discovery, hits in (
+            ("2612.02768", False, []),
+            ("2612.02514", True, ["IceCube"]),
+        ):
+            session.add(
+                Screening(
+                    arxiv_id=arxiv_id, announce_date=DATE, tier="skim", model_tier="skim",
+                    discovery=discovery, reason="r", watch_hits=hits, model="m",
+                    prompt_version="screen-v1",
+                )
+            )
+    profile = Profile(watchlist=Watchlist(terms=["IceCube"]))
+
+    with session_scope(factory) as session:
+        digest = build_digest(session, config, DATE, profile=profile)
+
+    assert [i.arxiv_id for i in digest.skim] == ["2612.02514"]
+    assert digest.skim_hidden == 1

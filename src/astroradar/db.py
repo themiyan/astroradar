@@ -151,6 +151,15 @@ def normalise_url(url: str) -> str:
     return url
 
 
+def describe_database(url: str) -> str:
+    """Name a database for display, leaving out the user, password and options."""
+    parsed = make_url(normalise_url(url))
+    backend = parsed.get_backend_name()
+    if backend == "sqlite":
+        return f"SQLite file {parsed.database or '(in memory)'}"
+    return f"{backend} database '{parsed.database or ''}' on {parsed.host or 'an unnamed host'}"
+
+
 def make_engine(url: str) -> Engine:
     url = normalise_url(url)
     parsed = make_url(url)

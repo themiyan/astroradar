@@ -29,6 +29,7 @@ from sqlalchemy.orm import Session
 
 from astroradar import __version__
 from astroradar.db import Announcement, Paper
+from astroradar.net import CERTIFICATE_HELP, is_certificate_error
 
 FEED_URL = "https://rss.arxiv.org/rss/{feed}"
 USER_AGENT = f"astroradar/{__version__} (+https://github.com/themiyan/astroradar)"
@@ -193,6 +194,8 @@ def fetch_feed(feed: str, *, client: httpx.Client | None = None, attempts: int =
                 if response.status_code not in (429, 500, 502, 503, 504):
                     break
             except httpx.HTTPError as exc:
+                if is_certificate_error(exc):
+                    raise FeedError(CERTIFICATE_HELP) from None  # retrying cannot help
                 last_error = exc
             if attempt < attempts - 1:
                 time.sleep(5 * 2**attempt)

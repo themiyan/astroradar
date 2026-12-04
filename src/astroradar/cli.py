@@ -32,10 +32,15 @@ from astroradar.keys import (
     ensure_model_key,
     get_secret,
     key_name_for_model,
+    provider_of,
     push_secret,
 )
 from astroradar.llm.provider import LLMClient
+from astroradar.net import PROVIDER_HOSTS, check_url, use_system_certificates
 from astroradar.screen import ScreenStats, latest_announce_date, screen_date
+
+# Applies to every connection this process makes, including the model provider's.
+use_system_certificates()
 
 app = typer.Typer(
     add_completion=False,
@@ -122,8 +127,11 @@ def version() -> None:
 
 
 @app.command()
-def init(config_path: str | None = ConfigOption) -> None:
-    """Check the setup: config, database, profile and which keys are available."""
+def init(
+    config_path: str | None = ConfigOption,
+    offline: bool = typer.Option(False, "--offline", help="Skip the connection checks."),
+) -> None:
+    """Check the setup: config, database, profile, keys and connections."""
     config, factory = _setup(config_path)
     typer.echo(f"Config loaded. Feeds: {', '.join(config.arxiv.feeds)}")
     typer.echo(f"Database ready: {config.database_url.split('@')[-1]}")
@@ -145,6 +153,17 @@ def init(config_path: str | None = ConfigOption) -> None:
     for optional in ("ZOTERO_API_KEY", "ADS_API_TOKEN"):
         found = get_secret(optional, keychain=config.secrets.keychain) is not None
         typer.echo(f"{optional}: {'found' if found else 'not set (needed by later stages)'}")
+
+    if offline:
+        return
+    hosts = {"arXiv": "https://rss.arxiv.org", "Zotero": "https://api.zotero.org"}
+    for cfg in config.llm.stages.values():
+        provider = provider_of(cfg.model)
+        if provider in PROVIDER_HOSTS:
+            hosts[f"Model provider ({provider})"] = PROVIDER_HOSTS[provider]
+    for label, url in hosts.items():
+        _, message = check_url(url)
+        typer.echo(f"{label}: {message}")
 
 
 @app.command()

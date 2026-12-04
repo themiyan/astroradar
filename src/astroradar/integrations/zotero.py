@@ -20,6 +20,7 @@ import httpx
 from pydantic import BaseModel, Field
 
 from astroradar import __version__
+from astroradar.net import CERTIFICATE_HELP, describe_error, is_certificate_error
 
 API_BASE = "https://api.zotero.org"
 PAGE_SIZE = 100
@@ -170,12 +171,16 @@ class ZoteroClient:
         url = f"{API_BASE}{path}"
         path = label or path
         last = ""
-        for attempt in range(5):
+        attempts = 4
+        for attempt in range(attempts):
             try:
                 response = self._client.get(url, params=params, headers=self._headers)
             except httpx.HTTPError as exc:
-                last = type(exc).__name__  # the message can contain the URL
-                self._sleep(2.0 * (attempt + 1))
+                if is_certificate_error(exc):
+                    raise ZoteroError(CERTIFICATE_HELP) from None  # retrying cannot help
+                last = describe_error(exc, self._headers["Zotero-API-Key"])
+                if attempt < attempts - 1:
+                    self._sleep(2.0 * (attempt + 1))
                 continue
             if response.status_code == 200:
                 backoff = response.headers.get("Backoff")
@@ -194,7 +199,7 @@ class ZoteroClient:
             if response.status_code == 404:
                 raise ZoteroNotFound(f"Zotero has nothing at {path}")
             raise ZoteroError(f"Zotero returned HTTP {response.status_code} for {path}")
-        raise ZoteroError(f"Zotero did not answer for {path}: {last}")
+        raise ZoteroError(f"Could not reach Zotero for {path}. {last}")
 
     def key_info(self) -> KeyInfo:
         try:

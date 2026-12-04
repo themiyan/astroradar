@@ -207,3 +207,28 @@ def test_key_lookup_falls_back_to_the_documented_path_without_leaking_the_key():
     with pytest.raises(ZoteroError) as caught:
         ZoteroClient("test-key", client=http, sleep=lambda _: None).key_info()
     assert "test-key" not in str(caught.value)
+
+
+def test_certificate_failure_is_explained_and_not_retried():
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed")
+
+    slept: list[float] = []
+    http = httpx.Client(transport=httpx.MockTransport(handler))
+    with pytest.raises(ZoteroError, match="certificate is not trusted"):
+        ZoteroClient("test-key", client=http, sleep=slept.append).key_info()
+    assert slept == []
+
+
+def test_connection_failure_gives_the_reason_without_the_key():
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("nodename nor servname provided (asked with test-key)")
+
+    slept: list[float] = []
+    http = httpx.Client(transport=httpx.MockTransport(handler))
+    with pytest.raises(ZoteroError) as caught:
+        ZoteroClient("test-key", client=http, sleep=slept.append).key_info()
+    message = str(caught.value)
+    assert "nodename nor servname" in message
+    assert "test-key" not in message and "<hidden>" in message
+    assert len(slept) == 3  # no wait after the last attempt

@@ -1,0 +1,107 @@
+from __future__ import annotations
+
+import pytest
+
+from astroradar import keys
+from astroradar.config import load_config, load_profile
+from astroradar.db import normalise_url
+
+
+def test_defaults_when_no_config_file(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("ASTRORADAR_CONFIG", raising=False)
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+
+    config = load_config()
+
+    assert config.arxiv.feeds == ["astro-ph"]
+    assert config.database_url == "sqlite:///data/astroradar.db"
+
+
+def test_missing_explicit_config_is_an_error(tmp_path):
+    with pytest.raises(FileNotFoundError):
+        load_config(tmp_path / "nope.yaml")
+
+
+def test_database_url_env_overrides_config_unless_empty(monkeypatch):
+    config = load_config("config/astroradar.yaml")
+
+    monkeypatch.setenv("DATABASE_URL", "postgresql://example/db")
+    assert config.database_url == "postgresql://example/db"
+
+    # GitHub Actions passes an unset secret as an empty string.
+    monkeypatch.setenv("DATABASE_URL", "")
+    assert config.database_url == "sqlite:///data/astroradar.db"
+
+
+def test_shipped_config_and_profile_load():
+    config = load_config("config/astroradar.yaml")
+    profile = load_profile(config.screening.profile)
+
+    assert config.llm.stage("screen").model
+    assert profile.interests.strip()
+    assert profile.watchlist.terms
+
+
+def test_postgres_scheme_is_normalised():
+    assert normalise_url("postgres://u:p@host/db") == "postgresql://u:p@host/db"
+    assert normalise_url("sqlite:///x.db") == "sqlite:///x.db"
+
+
+def test_environment_wins_over_keychain(monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "from-env")
+    monkeypatch.setattr(keys, "_from_keychain", lambda service: "from-keychain")
+    assert keys.get_secret("ANTHROPIC_API_KEY") == "from-env"
+
+
+def test_keychain_is_used_with_the_mapped_service_name(monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    asked = []
+
+    def lookup(service):
+        asked.append(service)
+        return "from-keychain"
+
+    monkeypatch.setattr(keys, "_from_keychain", lookup)
+    value = keys.get_secret("ANTHROPIC_API_KEY", keychain={"ANTHROPIC_API_KEY": "my-claude-key"})
+
+    assert value == "from-keychain"
+    assert asked == ["my-claude-key"]
+
+
+def test_missing_secret(monkeypatch):
+    monkeypatch.delenv("ADS_API_TOKEN", raising=False)
+    monkeypatch.setattr(keys, "_from_keychain", lambda service: None)
+
+    assert keys.get_secret("ADS_API_TOKEN") is None
+    with pytest.raises(keys.MissingSecret):
+        keys.get_secret("ADS_API_TOKEN", required=True)
+
+
+@pytest.mark.parametrize(
+    ("model", "expected"),
+    [
+        ("anthropic/claude-haiku-5-5", "ANTHROPIC_API_KEY"),
+        ("openai/some-model", "OPENAI_API_KEY"),
+        ("gemini/some-model", "GEMINI_API_KEY"),
+        ("github/some-model", "GITHUB_API_KEY"),
+        ("ollama/llama", None),
+    ],
+)
+def test_key_name_for_model(model, expected):
+    assert keys.key_name_for_model(model) == expected
+
+
+def test_ensure_model_key_exports_for_the_provider(monkeypatch):
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.setattr(keys, "_from_keychain", lambda service: "sk-test")
+
+    assert keys.ensure_model_key("openai/some-model") is True
+    import os
+
+    assert os.environ["OPENAI_API_KEY"] == "sk-test"
+
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.setattr(keys, "_from_keychain", lambda service: None)
+    assert keys.ensure_model_key("gemini/some-model") is False
+    assert keys.ensure_model_key("ollama/llama") is True

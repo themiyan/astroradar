@@ -1,0 +1,53 @@
+# AstroRadar configuration. Everything here is safe to commit: no secrets.
+
+arxiv:
+  # One feed per arXiv archive keeps ingestion to a single request per day.
+  # Any archive or category works, e.g. [astro-ph], [hep-th], [cs.CL, cs.LG].
+  feeds: [astro-ph]
+  # Optional filter: keep only papers with at least one of these categories.
+  # A bare archive name matches all of its sub-categories. Empty keeps everything.
+  categories: []
+  # Replacements are always recorded; set true to screen them again as well.
+  screen_replacements: false
+
+database:
+  # Used when the DATABASE_URL environment variable is not set.
+  url: sqlite:///data/astroradar.db
+
+llm:
+  # Any LiteLLM model string works, for example:
+  #   anthropic/claude-haiku-5-5   openai/<model>   gemini/<model>
+  #   github/<model> (GitHub Models)   ollama/<model> (local)
+  stages:
+    screen:
+      model: anthropic/claude-haiku-5-5
+      reasoning_effort: low
+      max_output_tokens: 6000
+      batch_size: 10
+  budget:
+    # Hard caps. When either is reached the pipeline keeps ingesting metadata
+    # and skips model calls until the period rolls over.
+    daily_usd: 2.0
+    monthly_usd: 15.0
+
+screening:
+  profile: config/profile.yaml
+  # Display caps for the digest. Must-reads are never truncated.
+  skim_max: 10
+  discovery_max: 2
+
+digest:
+  output_dir: digests
+
+secrets:
+  # macOS only. When an environment variable is not set, AstroRadar looks for a
+  # generic password in the Keychain under this service name:
+  #   security add-generic-password -s ANTHROPIC_API_KEY -a "$USER" -w
+  keychain:
+    ANTHROPIC_API_KEY: ANTHROPIC_API_KEY
+    OPENAI_API_KEY: OPENAI_API_KEY
+    GEMINI_API_KEY: GEMINI_API_KEY
+    OPENROUTER_API_KEY: OPENROUTER_API_KEY
+    GITHUB_API_KEY: GITHUB_API_KEY
+    ZOTERO_API_KEY: ZOTERO_API_KEY
+    ADS_API_TOKEN: ADS_API_TOKEN

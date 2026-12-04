@@ -1,0 +1,90 @@
+name: Daily radar
+
+# arXiv announces at 20:00 US Eastern, Sunday to Thursday, and its RSS feeds
+# refresh at midnight Eastern. The first run follows that refresh in both
+# standard and daylight time. The second is a recovery pass: every step is
+# idempotent, so it does nothing if the first one succeeded.
+on:
+  schedule:
+    - cron: "23 6 * * 1-5"
+    - cron: "23 14 * * 1-5"
+  workflow_dispatch:
+    inputs:
+      no_llm:
+        description: "Ingest and list papers without calling a model"
+        type: boolean
+        default: false
+      limit:
+        description: "Screen at most this many papers (blank for all)"
+        type: string
+        default: ""
+
+permissions:
+  contents: write   # the release asset that holds the database
+  issues: write     # digest delivery
+  models: read      # only used if a github/<model> is configured
+
+concurrency:
+  group: daily-radar
+  cancel-in-progress: false
+
+jobs:
+  radar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+      GITHUB_API_KEY: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install
+        run: pip install -e ".[postgres]"
+
+      - name: Restore database
+        id: restore
+        if: env.DATABASE_URL == ''
+        run: scripts/state.sh restore
+
+      - name: Run pipeline
+        id: run
+        env:
+          NO_LLM: ${{ inputs.no_llm }}
+          LIMIT: ${{ inputs.limit }}
+        run: |
+          args=()
+          if [[ "${NO_LLM:-false}" == "true" ]]; then args+=(--no-llm); fi
+          if [[ -n "${LIMIT:-}" ]]; then args+=(--limit "$LIMIT"); fi
+          astroradar run "${args[@]}"
+          astroradar status
+
+      # Runs even if the pipeline failed, so ingested papers and recorded spend
+      # are kept. state.sh refuses to save unless the restore completed.
+      - name: Save database
+        if: always() && env.DATABASE_URL == '' && steps.restore.outcome == 'success'
+        run: scripts/state.sh save
+
+      - name: Publish digest
+        if: steps.run.outputs.changed == 'true'
+        env:
+          DIGEST_DATE: ${{ steps.run.outputs.digest_date }}
+          DIGEST_MD: ${{ steps.run.outputs.digest_md }}
+        run: scripts/publish_digest.sh "$DIGEST_DATE" "$DIGEST_MD"
+
+      - name: Attach digest files
+        if: steps.run.outputs.digest_md != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: digest-${{ steps.run.outputs.digest_date }}
+          path: digests/
+          retention-days: 30

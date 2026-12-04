@@ -1,0 +1,44 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "astroradar"
+version = "0.1.0"
+description = "A personal daily arXiv radar with a persistent research database. Bring your own model."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "Themiya Nanayakkara" }]
+dependencies = [
+  "defusedxml>=0.7",
+  "httpx>=0.27",
+  "litellm>=1.60",
+  "pydantic>=2.7",
+  "pyyaml>=6",
+  "sqlalchemy>=2.0",
+  "typer>=0.12",
+]
+
+[project.optional-dependencies]
+postgres = ["psycopg2-binary>=2.9"]
+dev = ["pytest>=8", "ruff>=0.6"]
+
+[project.scripts]
+astroradar = "astroradar.cli:app"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/astroradar"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+ignore = ["B008"]  # typer uses function calls in argument defaults
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

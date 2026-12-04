@@ -1,0 +1,55 @@
+# Research profile. This is a first draft assembled from the planning notes:
+# edit it freely, in your own words. The screening model reads it verbatim.
+
+name: Themiya
+
+# What you work on and what you want to hear about. Plain prose works best.
+interests: |
+  I am an observational extragalactic astronomer working on galaxy formation
+  and evolution, mostly at high redshift.
+
+  Core interests:
+  - Cosmic dawn and high-redshift galaxies (z > 6, especially z > 10), and JWST
+    spectroscopy of them (NIRSpec, MIRI, NIRCam grism).
+  - SED fitting and stellar population modelling: star-formation histories,
+    IMF, stellar masses, and the assumptions that drive them.
+  - Early quenching, massive quiescent galaxies and the role of environment.
+  - Galaxy kinematics and integral-field spectroscopy; MUSE and Lyman-alpha
+    emitters.
+  - Fast radio bursts and their host galaxies.
+  - Cosmological simulations compared with observations, especially COLIBRE,
+    EAGLE and FLARES.
+  - Dust, the ISM and chemical enrichment; Population III stars and
+    reionisation.
+  - Preparation for Roman and ULTIMATE-Subaru.
+  - Machine learning, photometric redshifts and statistical methods when they
+    are applied to galaxy surveys.
+
+  I care about results I could compare against, build on or follow up:
+  new measurements, new samples, public data releases, and methods that change
+  how inferred quantities should be read.
+
+# What "discovery" means to you: results outside the interests above that you
+# would still want to see. Leave it broad.
+discovery: |
+  Major or surprising results anywhere in astronomy and astrophysics, first
+  detections, long-standing questions being settled, unusually clever methods,
+  and things that are simply fun. Not routine incremental work.
+
+# Deterministic watchlist. A match in the title or abstract guarantees at least
+# "skim", whatever the model says. Matching is case-insensitive on whole words.
+watchlist:
+  terms:
+    - GHZ2
+    - GN-z11
+    - JADES
+    - REBELS
+    - Prospector
+    - BAGPIPES
+    - COLIBRE
+    - EAGLE
+    - FLARES
+    - ULTIMATE-Subaru
+    - Roman Space Telescope
+  # Author names as they appear on arXiv, e.g. "Jane Q. Astronomer".
+  authors: []

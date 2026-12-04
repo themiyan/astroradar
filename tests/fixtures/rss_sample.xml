@@ -1,0 +1,98 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<rss xmlns:arxiv="http://arxiv.org/schemas/atom" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:content="http://purl.org/rss/1.0/modules/content/" version="2.0">
+  <channel>
+    <title>astro-ph updates on arXiv.org</title>
+    <link>http://rss.arxiv.org/rss/astro-ph</link>
+    <description>astro-ph updates on the arXiv.org e-print archive.</description>
+    <atom:link href="http://rss.arxiv.org/rss/astro-ph" rel="self" type="application/rss+xml"/>
+    <docs>http://www.rssboard.org/rss-specification</docs>
+    <language>en-us</language>
+    <lastBuildDate>Thu, 03 Dec 2026 05:21:18 +0000</lastBuildDate>
+    <managingEditor>rss-help@arxiv.org</managingEditor>
+    <pubDate>Thu, 03 Dec 2026 00:00:00 -0500</pubDate>
+    <skipDays>
+      <day>Saturday</day>
+      <day>Sunday</day>
+    </skipDays>
+    <item>
+      <title>Search for fractionally charged particles with the IceCube Neutrino Observatory</title>
+      <link>https://arxiv.org/abs/2612.02514</link>
+      <description>arXiv:2612.02514v1 Announce Type: new 
+Abstract: Free particles with a charge smaller than the elementary charge (fractionally charged particles) are predicted by numerous Beyond the Standard Model theories of physics, in particular by supersymmetric theories.</description>
+      <guid isPermaLink="false">oai:arXiv.org:2612.02514v1</guid>
+      <category>astro-ph.HE</category>
+      <category>hep-ex</category>
+      <pubDate>Thu, 03 Dec 2026 00:00:00 -0500</pubDate>
+      <arxiv:announce_type>new</arxiv:announce_type>
+      <dc:rights>http://creativecommons.org/licenses/by/4.0/</dc:rights>
+      <dc:creator>Alexander Sandrock, for the IceCube collaboration</dc:creator>
+    </item>
+    <item>
+      <title>Collective excitations of ultralight dark matter cores with attractive self-interaction in a baryonic environment</title>
+      <link>https://arxiv.org/abs/2612.02768</link>
+      <description>arXiv:2612.02768v1 Announce Type: new 
+Abstract: Attractive self-interactions limit the mass of solitonic cores in ultralight dark matter, and baryons at galactic centers lower this limit.</description>
+      <guid isPermaLink="false">oai:arXiv.org:2612.02768v1</guid>
+      <category>astro-ph.GA</category>
+      <pubDate>Thu, 03 Dec 2026 00:00:00 -0500</pubDate>
+      <arxiv:announce_type>new</arxiv:announce_type>
+      <dc:rights>http://creativecommons.org/licenses/by/4.0/</dc:rights>
+      <dc:creator>A. Chaika, K. Korshynska, L. Salasnich, A. I. Yakimenko</dc:creator>
+    </item>
+    <item>
+      <title>No horizon frequencies in linear Kerr ringdown</title>
+      <link>https://arxiv.org/abs/2612.02615</link>
+      <description>arXiv:2612.02615v1 Announce Type: cross 
+Abstract: We investigate the role of redshift and horizon modes in the ringdown of Kerr black holes following the plunge of a small particle.</description>
+      <guid isPermaLink="false">oai:arXiv.org:2612.02615v1</guid>
+      <category>gr-qc</category>
+      <category>astro-ph.CO</category>
+      <category>astro-ph.HE</category>
+      <category>hep-th</category>
+      <pubDate>Thu, 03 Dec 2026 00:00:00 -0500</pubDate>
+      <arxiv:announce_type>cross</arxiv:announce_type>
+      <dc:rights>http://arxiv.org/licenses/nonexclusive-distrib/1.0/</dc:rights>
+      <dc:creator>Matteo Della Rocca, Adrien Kuntz</dc:creator>
+    </item>
+    <item>
+      <title>Black Holes in Thermal Environments: From Primordial to Supermassive</title>
+      <link>https://arxiv.org/abs/2612.03606</link>
+      <description>arXiv:2612.03606v1 Announce Type: cross 
+Abstract: We study Hawking evaporation of black holes immersed in a thermal bath rather than in the quantum vacuum.</description>
+      <guid isPermaLink="false">oai:arXiv.org:2612.03606v1</guid>
+      <category>gr-qc</category>
+      <category>astro-ph.CO</category>
+      <pubDate>Thu, 03 Dec 2026 00:00:00 -0500</pubDate>
+      <arxiv:announce_type>cross</arxiv:announce_type>
+      <dc:rights>http://arxiv.org/licenses/nonexclusive-distrib/1.0/</dc:rights>
+      <dc:creator>Dimitrios Kranas, Emmanouil Bougioukoglou, Vincent Vennin</dc:creator>
+    </item>
+    <item>
+      <title>Validating Updated Precession and Nutation Formulations for the Next IERS Conventions</title>
+      <link>https://arxiv.org/abs/2611.16633</link>
+      <description>arXiv:2611.16633v2 Announce Type: replace 
+Abstract: An international effort via the IAU/IAG Joint Working Group on Consistent Improvement of Earth's Rotation Theory (CIERT) aims to update the nutation theory to meet the milliarcsecond accuracy required by GGOS.</description>
+      <guid isPermaLink="false">oai:arXiv.org:2611.16633v2</guid>
+      <category>astro-ph.EP</category>
+      <pubDate>Thu, 03 Dec 2026 00:00:00 -0500</pubDate>
+      <arxiv:announce_type>replace</arxiv:announce_type>
+      <dc:rights>http://creativecommons.org/licenses/by/4.0/</dc:rights>
+      <dc:creator>M. Karbon (on behalf of JWG IAG 3.1), S. Belda (on behalf of JWG IAG 3.1), S. B\"ohm (on behalf of JWG IAG 3.1), S. Lambert (on behalf of JWG IAG 3.1), T. Nilsson (on behalf of JWG IAG 3.1), A. Escapa (on behalf of JWG IAG 3.1), J. M. Ferrandiz (on behalf of JWG IAG 3.1), C. L. Huang (on behalf of JWG IAG 3.1), J. C. Liu (on behalf of JWG IAG 3.1)</dc:creator>
+    </item>
+    <item>
+      <title>Integration-By-Parts and dlog differential equations for strongly mixed cosmological correlators</title>
+      <link>https://arxiv.org/abs/2611.37144</link>
+      <description>arXiv:2611.37144v2 Announce Type: replace-cross 
+Abstract: We establish universal formulas for recursive integration-by-parts reduction and $\mathrm{d}\log$ differential equations to compute inflationary correlators in strongly mixed regimes, including cases with unequal sound speeds.</description>
+      <guid isPermaLink="false">oai:arXiv.org:2611.37144v2</guid>
+      <category>hep-th</category>
+      <category>astro-ph.CO</category>
+      <category>gr-qc</category>
+      <category>hep-ph</category>
+      <pubDate>Thu, 03 Dec 2026 00:00:00 -0500</pubDate>
+      <arxiv:announce_type>replace-cross</arxiv:announce_type>
+      <dc:rights>http://creativecommons.org/licenses/by/4.0/</dc:rights>
+      <dc:creator>Pratik Chattopadhyay, Jiaqi Chen, Ye Zhou</dc:creator>
+    </item>
+  </channel>
+</rss>

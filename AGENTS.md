@@ -71,8 +71,10 @@ src/astroradar/
   screen.py                abstract screening + watchlist floor
   digest.py                digest assembly from stored records (no model calls)
   db.py                    schema and sessions
+  integrations/zotero.py   read-only Zotero client and library survey
   keys.py                  secret resolution: environment, then macOS Keychain
-  cli.py                   `astroradar init|ingest|screen|digest|run|status`
+  cli.py                   `astroradar init|ingest|screen|digest|run|status|
+                           zotero-survey|secrets-push`
 scripts/state.sh           database persistence between Actions runs
 scripts/publish_digest.sh  digest as a GitHub issue and run summary
 ```

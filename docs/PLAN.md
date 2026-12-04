@@ -50,6 +50,7 @@ arXiv RSS ──► ingest ──► database ──► screen ──► digest 
 - [x] **2. First pipeline.** RSS ingestion, abstract screening, watchlist,
       digest as Markdown, JSON and a GitHub issue.
 - [ ] **3. Ranking.**
+  - [x] Read-only Zotero survey (`astroradar zotero-survey`).
   - One interest profile per chosen Zotero collection, scored by best match.
   - Local embeddings computed in the Action, no provider needed.
   - Citation signal: the paper cites your work or several library items.

@@ -105,3 +105,70 @@ def test_ensure_model_key_exports_for_the_provider(monkeypatch):
     monkeypatch.setattr(keys, "_from_keychain", lambda service: None)
     assert keys.ensure_model_key("gemini/some-model") is False
     assert keys.ensure_model_key("ollama/llama") is True
+
+
+class FakeRun:
+    """Stands in for subprocess.run and records what gh was asked to do."""
+
+    def __init__(self, returncode=0, stderr=""):
+        self.returncode = returncode
+        self.stderr = stderr
+        self.calls = []
+
+    def __call__(self, command, **kwargs):
+        self.calls.append((command, kwargs))
+        return self
+
+
+def test_push_secret_passes_the_value_on_stdin_only(monkeypatch):
+    monkeypatch.setattr(keys.shutil, "which", lambda name: "/usr/bin/gh")
+    run = FakeRun()
+
+    keys.push_secret("ANTHROPIC_API_KEY", " sk-secret \n", repo="me/repo", runner=run)
+
+    command, kwargs = run.calls[0]
+    assert command == ["gh", "secret", "set", "ANTHROPIC_API_KEY", "--repo", "me/repo"]
+    assert "sk-secret" not in " ".join(command)
+    assert kwargs["input"] == "sk-secret"
+
+
+@pytest.mark.parametrize("value", ["", "   ", "\n"])
+def test_push_secret_refuses_an_empty_value(monkeypatch, value):
+    monkeypatch.setattr(keys.shutil, "which", lambda name: "/usr/bin/gh")
+    run = FakeRun()
+
+    with pytest.raises(keys.SecretPushError, match="empty"):
+        keys.push_secret("ANTHROPIC_API_KEY", value, runner=run)
+    assert run.calls == []
+
+
+def test_push_secret_reports_a_gh_failure_without_the_value(monkeypatch):
+    monkeypatch.setattr(keys.shutil, "which", lambda name: "/usr/bin/gh")
+    run = FakeRun(returncode=1, stderr="HTTP 403: Resource not accessible\n")
+
+    with pytest.raises(keys.SecretPushError) as caught:
+        keys.push_secret("ANTHROPIC_API_KEY", "sk-secret", runner=run)
+    assert "Resource not accessible" in str(caught.value)
+    assert "sk-secret" not in str(caught.value)
+
+
+def test_secrets_push_command_skips_missing_keys(monkeypatch, tmp_path):
+    from typer.testing import CliRunner
+
+    from astroradar import cli
+
+    monkeypatch.chdir(tmp_path)
+    for name in ("ANTHROPIC_API_KEY", "ZOTERO_API_KEY", "ADS_API_TOKEN", "ASTRORADAR_CONFIG"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setattr(keys, "_from_keychain", lambda service: None)
+    monkeypatch.setenv("ZOTERO_API_KEY", "zot-value")
+    pushed = []
+    monkeypatch.setattr(cli, "push_secret", lambda name, value, repo=None: pushed.append(name))
+
+    result = CliRunner().invoke(cli.app, ["secrets-push", "ANTHROPIC_API_KEY", "ZOTERO_API_KEY"])
+
+    assert result.exit_code == 0, result.output
+    assert "ANTHROPIC_API_KEY: not found on this machine, skipped" in result.output
+    assert "ZOTERO_API_KEY: stored" in result.output
+    assert "zot-value" not in result.output
+    assert pushed == ["ZOTERO_API_KEY"]

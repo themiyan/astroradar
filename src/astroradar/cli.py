@@ -26,7 +26,14 @@ from astroradar.db import (
 )
 from astroradar.digest import build_digest, write_digest
 from astroradar.ingest.arxiv import FeedError, IngestStats, ingest_feeds, parse_rss, store_entries
-from astroradar.keys import ensure_model_key, get_secret, key_name_for_model
+from astroradar.integrations.zotero import ZoteroClient, ZoteroError, summarise
+from astroradar.keys import (
+    SecretPushError,
+    ensure_model_key,
+    get_secret,
+    key_name_for_model,
+    push_secret,
+)
 from astroradar.llm.provider import LLMClient
 from astroradar.screen import ScreenStats, latest_announce_date, screen_date
 
@@ -280,6 +287,71 @@ def status(config_path: str | None = ConfigOption) -> None:
         f"Model calls: {calls}. Spend this month: ${float(spent or 0):.2f} "
         f"of ${config.llm.budget.monthly_usd:.2f}."
     )
+
+
+@app.command("zotero-survey")
+def zotero_survey(
+    config_path: str | None = ConfigOption,
+    out: Path = typer.Option(Path("data/zotero_survey.json"), "--out", help="Where to write it."),
+    no_abstracts: bool = typer.Option(False, "--no-abstracts", help="Leave abstracts out."),
+) -> None:
+    """Summarise your Zotero library: collections, counts and item metadata.
+
+    Read-only. The summary is written to a local file that is not committed.
+    It contains titles, authors, dates and abstracts, but no notes or files.
+    """
+    config = load_config(config_path)
+    key = get_secret("ZOTERO_API_KEY", keychain=config.secrets.keychain)
+    if not key:
+        typer.echo("ZOTERO_API_KEY is not set in the environment or the Keychain.", err=True)
+        raise typer.Exit(1)
+    user_id = os.environ.get("ZOTERO_USER_ID", "").strip()
+    client = ZoteroClient(key, user_id=int(user_id) if user_id.isdigit() else None)
+    try:
+        survey = client.survey(abstract_chars=0 if no_abstracts else 1000)
+    except ZoteroError as exc:
+        typer.echo(f"Zotero survey failed: {exc}", err=True)
+        raise typer.Exit(1) from exc
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(survey.model_dump_json(indent=1) + "\n", encoding="utf-8")
+    for line in summarise(survey):
+        typer.echo(line)
+    typer.echo(f"Written to {out}. Nothing in your library was changed.")
+
+
+@app.command("secrets-push")
+def secrets_push(
+    names: list[str] = typer.Argument(None, help="Secret names. Default: every key found."),
+    repo: str | None = typer.Option(None, "--repo", "-R", help="owner/name. Default: this repo."),
+    config_path: str | None = ConfigOption,
+) -> None:
+    """Copy keys from this machine into the repository's GitHub Actions secrets.
+
+    Values are read from the environment or the macOS Keychain and handed to
+    the GitHub CLI directly. They are never displayed, and a key that cannot be
+    found is skipped instead of being stored empty.
+    """
+    config = load_config(config_path)
+    wanted = list(names or [])
+    if not wanted:
+        wanted = [key_name_for_model(cfg.model) or "" for cfg in config.llm.stages.values()]
+        wanted += ["ZOTERO_API_KEY", "ADS_API_TOKEN"]
+    failed = False
+    for name in dict.fromkeys(n for n in wanted if n):
+        if name.startswith("GITHUB_"):
+            continue  # GitHub reserves this prefix; workflows use their own token
+        value = get_secret(name, keychain=config.secrets.keychain)
+        if not value:
+            typer.echo(f"{name}: not found on this machine, skipped")
+            continue
+        try:
+            push_secret(name, value, repo=repo)
+            typer.echo(f"{name}: stored")
+        except SecretPushError as exc:
+            typer.echo(str(exc), err=True)
+            failed = True
+    if failed:
+        raise typer.Exit(1)
 
 
 if __name__ == "__main__":

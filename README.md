@@ -33,8 +33,10 @@ paper and lists them unscreened. It never spends past the caps in the config.
 
 1. Create your own copy of this repository (fork it, or use it as a template).
    Keep it private if you want your digests private.
-2. Edit `config/profile.yaml` with your interests and watchlist, and
-   `config/astroradar.yaml` with your arXiv feeds.
+2. Make it yours. These two files are the only ones you need to change:
+   - `config/profile.yaml`: your interests and watchlist. Start from
+     `config/profile.example.yaml`.
+   - `config/astroradar.yaml`: your arXiv feeds and model.
 3. Add one model key under **Settings → Secrets and variables → Actions**
    (see the table below).
 4. Open the **Actions** tab, choose **Daily radar** and press **Run workflow**.
@@ -82,12 +84,25 @@ security add-generic-password -s ANTHROPIC_API_KEY -a "$USER" -w
 If you saved a key under a different service name, map it in
 `config/astroradar.yaml` under `secrets.keychain`.
 
-To copy a key from the Keychain into your repository's secrets without it ever
-appearing on screen (needs the [GitHub CLI](https://cli.github.com/)):
+To copy your keys into the repository's secrets without them ever appearing on
+screen (needs the [GitHub CLI](https://cli.github.com/)):
 
 ```bash
-security find-generic-password -s ANTHROPIC_API_KEY -w | gh secret set ANTHROPIC_API_KEY
+astroradar secrets-push
 ```
+
+It reads each key from the environment or the Keychain, skips any it cannot
+find, and never stores an empty value.
+
+## Zotero
+
+```bash
+astroradar zotero-survey
+```
+
+reads your library's collections and item metadata and writes a summary to
+`data/zotero_survey.json`, which is not committed. It is read-only: nothing in
+your library changes. The numeric user id is looked up from the key.
 
 ## Where the data lives
 

@@ -97,3 +97,34 @@ def ensure_model_key(model: str, *, keychain: dict[str, str] | None = None) -> b
         return False
     os.environ[name] = value
     return True
+
+
+class SecretPushError(RuntimeError):
+    """A secret could not be stored in the repository."""
+
+
+def push_secret(
+    name: str,
+    value: str,
+    *,
+    repo: str | None = None,
+    runner=subprocess.run,
+) -> None:
+    """Store one secret in a GitHub repository's Actions secrets.
+
+    The value goes to the GitHub CLI on standard input, so it is never placed
+    on a command line, printed or written to disk. An empty value is refused:
+    piping a failed lookup into ``gh secret set`` would otherwise store an
+    empty secret and report success.
+    """
+    if not value or not value.strip():
+        raise SecretPushError(f"{name} is empty: refusing to store an empty secret.")
+    if not shutil.which("gh"):
+        raise SecretPushError("The GitHub CLI (gh) is not installed. See https://cli.github.com/")
+    command = ["gh", "secret", "set", name]
+    if repo:
+        command += ["--repo", repo]
+    result = runner(command, input=value.strip(), capture_output=True, text=True, check=False)
+    if result.returncode != 0:
+        detail = (result.stderr or "").strip().splitlines()[-1:] or ["unknown error"]
+        raise SecretPushError(f"gh could not set {name}: {detail[0]}")

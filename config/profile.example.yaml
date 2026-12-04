@@ -1,0 +1,28 @@
+# Template research profile. Copy this over config/profile.yaml and make it yours.
+# The screening model reads the text verbatim, so write it as you would explain
+# your interests to a new colleague.
+
+name: Your name
+
+interests: |
+  One or two sentences on what you work on.
+
+  Core interests:
+  - A topic you follow closely, with the methods or instruments that matter.
+  - Another topic.
+
+  Say what makes a paper useful to you: new measurements, new data, new
+  methods, results you could compare against or follow up.
+
+# Results outside the interests above that you would still want to see.
+discovery: |
+  Major or surprising results anywhere in the field, first detections, and
+  things that are simply fun. Not routine incremental work.
+
+# A match in the title or abstract guarantees at least "skim".
+# Terms match whole words, ignoring case. A term written entirely in capitals
+# (an acronym such as EAGLE) matches only in capitals.
+watchlist:
+  terms: []
+  # Author names as they appear on arXiv, for example "Jane Q. Astronomer".
+  authors: []

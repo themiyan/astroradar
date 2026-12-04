@@ -65,7 +65,7 @@ provider's developer console, or one of the keyless options above.
 ## Run it locally
 
 ```bash
-python -m venv .venv && source .venv/bin/activate
+python3 -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
 
 astroradar init            # checks config, database, profile and keys
